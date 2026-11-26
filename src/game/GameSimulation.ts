@@ -1,0 +1,176 @@
+import { CHASE, PLAYER } from './config';
+import type { LevelDef } from './level/types';
+import type { PhysicsAdapter } from './physics/PhysicsAdapter';
+import { createEnemyRuntime, updateEnemies } from './systems/enemySystem';
+import { createHazardRuntime, updateHazards } from './systems/hazardSystem';
+import { createPlatformRuntime, onPlayerBump, onPlayerStand, updatePlatforms } from './systems/platformSystem';
+import { createPlayerState, updatePlayer } from './systems/playerSystem';
+import { resolvePlayerInteractions, updateChase } from './systems/rulesSystem';
+import {
+  EMPTY_INPUT,
+  type ChaseState,
+  type EnemyRuntime,
+  type GameEvent,
+  type GameStatus,
+  type HazardRuntime,
+  type InputState,
+  type PlatformRuntime,
+  type PlayerState,
+} from './types';
+
+export interface SimulationOptions {
+  chase: boolean;
+}
+
+export type GameEventListener = (event: GameEvent, sim: GameSimulation) => void;
+
+export const LOCAL_PLAYER_ID = 'local';
+
+/**
+ * The authoritative game simulation. Owns all gameplay state and advances it with `step`.
+ * Knows nothing about React or rendering; physics is accessed through a PhysicsAdapter.
+ *
+ * Multiplayer later: add more players with `addPlayer`, feed each one an InputState via
+ * `setInput`, and replicate the state objects. Nothing here assumes a single player.
+ */
+export class GameSimulation {
+  readonly level: LevelDef;
+  readonly options: SimulationOptions;
+  physics: PhysicsAdapter | null = null;
+
+  /** Run time while the game is running (the survival timer). */
+  time = 0;
+  /** Always-advancing clock for platforms/enemies, keeps the world alive after game over. */
+  worldTime = 0;
+  status: GameStatus = 'running';
+
+  readonly players = new Map<string, PlayerState>();
+  readonly platforms: PlatformRuntime[];
+  readonly platformById = new Map<string, PlatformRuntime>();
+  readonly enemies: EnemyRuntime[];
+  readonly hazards: HazardRuntime[];
+  readonly chase: ChaseState;
+
+  private readonly inputs = new Map<string, InputState>();
+  private readonly listeners = new Set<GameEventListener>();
+  private pending: GameEvent[] = [];
+
+  constructor(level: LevelDef, options: SimulationOptions) {
+    this.level = level;
+    this.options = options;
+    this.platforms = level.platforms.map(createPlatformRuntime);
+    for (const p of this.platforms) this.platformById.set(p.def.id, p);
+    this.enemies = level.enemies.map(createEnemyRuntime);
+    this.hazards = level.hazards.map(createHazardRuntime);
+    this.chase = { enabled: options.chase, active: false, x: level.start.x - CHASE.startOffset, speed: 0 };
+  }
+
+  attachPhysics(physics: PhysicsAdapter) {
+    this.physics = physics;
+    for (const p of this.platforms) physics.addPlatform(p.def);
+    for (const p of this.players.values()) physics.addPlayer(p.id, p.position);
+  }
+
+  detachPhysics() {
+    this.physics?.dispose();
+    this.physics = null;
+  }
+
+  addPlayer(id: string) {
+    const p = createPlayerState(id, this.level.start.x, this.level.start.y);
+    this.players.set(id, p);
+    this.physics?.addPlayer(id, p.position);
+    return p;
+  }
+
+  getPlayer(id: string) {
+    return this.players.get(id);
+  }
+
+  setInput(id: string, input: InputState) {
+    this.inputs.set(id, input);
+  }
+
+  inputFor(id: string): InputState {
+    return this.inputs.get(id) ?? EMPTY_INPUT;
+  }
+
+  on(listener: GameEventListener) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  emit(event: GameEvent) {
+    this.pending.push(event);
+  }
+
+  onPlayerStand(player: PlayerState, platformId: string) {
+    const plat = this.platformById.get(platformId);
+    if (plat) onPlayerStand(this, player, plat);
+  }
+
+  onPlayerBump(_player: PlayerState, platformId: string) {
+    const plat = this.platformById.get(platformId);
+    if (plat) onPlayerBump(this, plat);
+  }
+
+  /** Whether any player overlaps a platform's volume (used before re-enabling respawned platforms). */
+  anyPlayerInside(plat: PlatformRuntime) {
+    for (const p of this.players.values()) {
+      if (
+        Math.abs(p.position.x - plat.def.x) < plat.def.w / 2 + PLAYER.radius &&
+        Math.abs(p.position.y - plat.def.y) < plat.def.h / 2 + PLAYER.halfExtentY
+      )
+        return true;
+    }
+    return false;
+  }
+
+  step(dt: number) {
+    this.worldTime += dt;
+    if (this.status === 'running') this.time += dt;
+
+    updatePlatforms(this, dt);
+    for (const p of this.players.values()) updatePlayer(this, p, this.inputFor(p.id), dt);
+    updateEnemies(this, dt);
+    updateHazards(this, dt);
+    updateChase(this, dt);
+    for (const p of this.players.values()) {
+      resolvePlayerInteractions(this, p);
+      this.updateProgress(p);
+    }
+    this.updateStatus();
+    this.flush();
+  }
+
+  private updateProgress(p: PlayerState) {
+    const sections = this.level.sections;
+    let idx = p.sectionIndex;
+    while (idx < sections.length - 1 && p.position.x >= sections[idx + 1].startX) idx++;
+    if (idx !== p.sectionIndex) {
+      p.sectionIndex = idx;
+      this.emit({ type: 'section', playerId: p.id, index: idx, name: sections[idx].name });
+    }
+  }
+
+  private updateStatus() {
+    if (this.status !== 'running') return;
+    const all = [...this.players.values()];
+    if (all.length === 0) return;
+    if (all.some((p) => p.hasFinished)) this.status = 'victory';
+    else if (all.every((p) => !p.isAlive)) this.status = 'eliminated';
+  }
+
+  private flush() {
+    if (!this.pending.length) return;
+    const events = this.pending;
+    this.pending = [];
+    for (const e of events) for (const l of this.listeners) l(e, this);
+  }
+}
+
+export function distanceOf(p: PlayerState) {
+  return Math.max(0, Math.floor(p.stats.maxX - p.stats.startX));
+}

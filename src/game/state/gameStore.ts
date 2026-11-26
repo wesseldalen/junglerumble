@@ -1,0 +1,86 @@
+import { create } from 'zustand';
+import type { RecordFlags, RunSummary } from './statsStore';
+
+export type Phase = 'menu' | 'select' | 'playing' | 'paused' | 'gameover' | 'victory';
+export type Overlay = 'none' | 'settings' | 'howto' | 'stats';
+
+export interface HudState {
+  time: number;
+  distance: number;
+  progress: number;
+  chaseProgress: number | null;
+  chaseGap: number | null;
+  sectionIndex: number;
+}
+
+export interface RunResult {
+  summary: RunSummary;
+  flags: RecordFlags;
+}
+
+export interface Banner {
+  id: number;
+  title: string;
+  subtitle: string;
+}
+
+const EMPTY_HUD: HudState = {
+  time: 0,
+  distance: 0,
+  progress: 0,
+  chaseProgress: null,
+  chaseGap: null,
+  sectionIndex: 0,
+};
+
+interface GameStore {
+  phase: Phase;
+  overlay: Overlay;
+  runId: number;
+  hud: HudState;
+  result: RunResult | null;
+  banner: Banner | null;
+  /** Bumped on damage-like events so the UI can flash the screen. */
+  flash: { id: number; kind: 'hurt' } | null;
+
+  openSelect: () => void;
+  startRun: () => void;
+  restart: () => void;
+  pause: () => void;
+  resume: () => void;
+  toMenu: () => void;
+  finishRun: (phase: 'gameover' | 'victory', result: RunResult) => void;
+  setOverlay: (overlay: Overlay) => void;
+  setHud: (hud: HudState) => void;
+  showBanner: (title: string, subtitle: string) => void;
+  triggerFlash: (kind: 'hurt') => void;
+}
+
+let bannerId = 0;
+let flashId = 0;
+
+export const useGame = create<GameStore>((set, get) => ({
+  phase: 'menu',
+  overlay: 'none',
+  runId: 0,
+  hud: EMPTY_HUD,
+  result: null,
+  banner: null,
+  flash: null,
+
+  openSelect: () => set({ phase: 'select', overlay: 'none' }),
+  startRun: () => set((s) => ({ phase: 'playing', overlay: 'none', runId: s.runId + 1, hud: EMPTY_HUD, result: null, banner: null })),
+  restart: () => get().startRun(),
+  pause: () => {
+    if (get().phase === 'playing') set({ phase: 'paused', overlay: 'none' });
+  },
+  resume: () => {
+    if (get().phase === 'paused') set({ phase: 'playing', overlay: 'none' });
+  },
+  toMenu: () => set({ phase: 'menu', overlay: 'none', result: null, banner: null }),
+  finishRun: (phase, result) => set({ phase, result, overlay: 'none' }),
+  setOverlay: (overlay) => set({ overlay }),
+  setHud: (hud) => set({ hud }),
+  showBanner: (title, subtitle) => set({ banner: { id: ++bannerId, title, subtitle } }),
+  triggerFlash: (kind) => set({ flash: { id: ++flashId, kind } }),
+}));

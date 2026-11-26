@@ -1,0 +1,147 @@
+import { useFrame } from '@react-three/fiber';
+import { useMemo } from 'react';
+import * as THREE from 'three';
+import { getGlowTexture } from '../textures';
+
+export type ParticleKind = 'dust' | 'leaf' | 'sparkle' | 'spore' | 'splash' | 'debris' | 'thorn';
+
+interface Spec {
+  colors: string[];
+  size: [number, number];
+  life: [number, number];
+  speed: [number, number];
+  gravity: number;
+  drag: number;
+  up: number;
+  additive: boolean;
+}
+
+const SPECS: Record<ParticleKind, Spec> = {
+  dust: { colors: ['#d8c8a8', '#bfae8c', '#e8dcc0'], size: [0.25, 0.5], life: [0.35, 0.7], speed: [1, 3.5], gravity: -1, drag: 3, up: 0.6, additive: false },
+  leaf: { colors: ['#5fc443', '#78d050', '#4caf3a', '#9ae070'], size: [0.14, 0.24], life: [0.6, 1.2], speed: [1.5, 3.5], gravity: 4, drag: 2.5, up: 3, additive: false },
+  sparkle: { colors: ['#fff6a0', '#ffd24a', '#ffffff'], size: [0.15, 0.35], life: [0.35, 0.8], speed: [2, 6], gravity: 2, drag: 3, up: 1, additive: true },
+  spore: { colors: ['#b6ff5a', '#8aff4a', '#d8ff9a'], size: [0.25, 0.45], life: [0.6, 1.2], speed: [1, 3], gravity: -0.8, drag: 1.5, up: 1.5, additive: true },
+  splash: { colors: ['#bff4ff', '#8ad8e8', '#ffffff'], size: [0.18, 0.35], life: [0.4, 0.8], speed: [3, 7], gravity: 18, drag: 0.5, up: 7, additive: false },
+  debris: { colors: ['#8a8474', '#6a665a', '#a49c86'], size: [0.15, 0.32], life: [0.5, 1.0], speed: [3, 7], gravity: 22, drag: 0.5, up: 5, additive: false },
+  thorn: { colors: ['#4a2466', '#7a3a9a', '#2b1238'], size: [0.2, 0.4], life: [0.5, 1], speed: [2, 6], gravity: 10, drag: 1, up: 3, additive: false },
+};
+
+const MAX = 900;
+
+class ParticlePool {
+  readonly pos = new Float32Array(MAX * 3);
+  readonly col = new Float32Array(MAX * 3);
+  readonly size = new Float32Array(MAX);
+  readonly alpha = new Float32Array(MAX);
+  readonly add = new Float32Array(MAX);
+  private vel = new Float32Array(MAX * 3);
+  private life = new Float32Array(MAX);
+  private maxLife = new Float32Array(MAX);
+  private baseSize = new Float32Array(MAX);
+  private kind: ParticleKind[] = new Array(MAX).fill('dust');
+  private cursor = 0;
+  private tmp = new THREE.Color();
+
+  emit(kind: ParticleKind, x: number, y: number, z: number, count: number, opts: { dirX?: number; spread?: number; speedMul?: number } = {}) {
+    const s = SPECS[kind];
+    const spread = opts.spread ?? Math.PI * 2;
+    const baseAngle = opts.dirX !== undefined ? (opts.dirX > 0 ? 0 : Math.PI) : 0;
+    for (let n = 0; n < count; n++) {
+      const i = this.cursor;
+      this.cursor = (this.cursor + 1) % MAX;
+      const a = baseAngle + (Math.random() - 0.5) * spread;
+      const sp = (s.speed[0] + Math.random() * (s.speed[1] - s.speed[0])) * (opts.speedMul ?? 1);
+      this.pos[i * 3] = x + (Math.random() - 0.5) * 0.3;
+      this.pos[i * 3 + 1] = y + Math.random() * 0.2;
+      this.pos[i * 3 + 2] = z + (Math.random() - 0.5) * 0.6;
+      this.vel[i * 3] = Math.cos(a) * sp;
+      this.vel[i * 3 + 1] = Math.abs(Math.sin(a)) * sp * 0.5 + s.up * Math.random();
+      this.vel[i * 3 + 2] = (Math.random() - 0.5) * sp * 0.6;
+      const life = s.life[0] + Math.random() * (s.life[1] - s.life[0]);
+      this.life[i] = life;
+      this.maxLife[i] = life;
+      this.baseSize[i] = s.size[0] + Math.random() * (s.size[1] - s.size[0]);
+      this.tmp.set(s.colors[Math.floor(Math.random() * s.colors.length)]);
+      if (s.additive) this.tmp.multiplyScalar(2);
+      this.col[i * 3] = this.tmp.r;
+      this.col[i * 3 + 1] = this.tmp.g;
+      this.col[i * 3 + 2] = this.tmp.b;
+      this.add[i] = s.additive ? 1 : 0;
+      this.kind[i] = kind;
+    }
+  }
+
+  update(dt: number) {
+    for (let i = 0; i < MAX; i++) {
+      if (this.life[i] <= 0) {
+        this.alpha[i] = 0;
+        continue;
+      }
+      const s = SPECS[this.kind[i]];
+      this.life[i] -= dt;
+      const t = 1 - this.life[i] / this.maxLife[i];
+      const drag = Math.exp(-s.drag * dt);
+      this.vel[i * 3] *= drag;
+      this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * drag - s.gravity * dt;
+      this.vel[i * 3 + 2] *= drag;
+      if (this.kind[i] === 'leaf') this.vel[i * 3] += Math.sin(t * 12 + i) * dt * 6;
+      this.pos[i * 3] += this.vel[i * 3] * dt;
+      this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
+      this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
+      const grow = this.kind[i] === 'dust' || this.kind[i] === 'spore' ? 1 + t * 1.2 : 1 - t * 0.4;
+      this.size[i] = this.baseSize[i] * grow;
+      this.alpha[i] = Math.min(1, (1 - t) * 1.6) * (t < 0.08 ? t / 0.08 : 1);
+    }
+  }
+
+  clear() {
+    this.life.fill(0);
+    this.alpha.fill(0);
+  }
+}
+
+/** Global particle emitter used by gameplay effect listeners. */
+export const fx = new ParticlePool();
+
+export function ParticleRenderer() {
+  const { geo, mat } = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(fx.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('color', new THREE.BufferAttribute(fx.col, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('size', new THREE.BufferAttribute(fx.size, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('alpha', new THREE.BufferAttribute(fx.alpha, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('additive', new THREE.BufferAttribute(fx.add, 1).setUsage(THREE.DynamicDrawUsage));
+    const m = new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: getGlowTexture() }, uScale: { value: 400 } },
+      vertexShader: /* glsl */ `
+        attribute vec3 color; attribute float size; attribute float alpha; attribute float additive;
+        uniform float uScale; varying vec3 vColor; varying float vAlpha; varying float vAdd;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = alpha > 0.0 ? size * uScale / -mv.z : 0.0;
+          vColor = color; vAlpha = alpha; vAdd = additive;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uMap; varying vec3 vColor; varying float vAlpha; varying float vAdd;
+        void main() {
+          vec4 t = texture2D(uMap, gl_PointCoord);
+          // Solid particles get a crisper, opaque core; additive ones stay soft and glowy.
+          float a = vAdd > 0.5 ? t.a : smoothstep(0.15, 0.55, t.a);
+          if (a < 0.02) discard;
+          gl_FragColor = vec4(vColor, a * vAlpha);
+        }`,
+      transparent: true,
+      depthWrite: false,
+    });
+    return { geo: g, mat: m };
+  }, []);
+
+  useFrame(({ size, viewport }, dt) => {
+    fx.update(Math.min(dt, 0.05));
+    mat.uniforms.uScale.value = size.height * viewport.dpr * 0.9;
+    for (const k of ['position', 'color', 'size', 'alpha', 'additive']) geo.attributes[k].needsUpdate = true;
+  });
+
+  return <points geometry={geo} material={mat} frustumCulled={false} renderOrder={5} />;
+}
