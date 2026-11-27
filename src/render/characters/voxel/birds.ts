@@ -8,7 +8,7 @@ import { eyeGeo, fur, lazyDef, part, type CharacterVoxels, type TailSeg } from '
  */
 
 /** Thin bird leg with three forward toes and one back toe. */
-function birdLeg(color: number, toes: number, webbed = false) {
+export function birdLeg(color: number, toes: number, webbed = false) {
   return part((g) => {
     g.box(0, -4, 0, 0, 0, 0, color);
     g.set(0, 0, 0, shade(color, 0.9));
@@ -27,7 +27,7 @@ function birdLeg(color: number, toes: number, webbed = false) {
 }
 
 /** A wing panel hanging from the shoulder: `band(y)` colours each row from shoulder (0) to tip (-len). */
-function wing(s: 1 | -1, len: number, band: (y: number, z: number) => number, depth = 2) {
+export function wing(s: 1 | -1, len: number, band: (y: number, z: number) => number, depth = 2) {
   return part((g) => {
     for (let y = 0; y >= -len; y--) {
       const t = -y / len;

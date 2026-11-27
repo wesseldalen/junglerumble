@@ -21,6 +21,20 @@ function makePose(x: number, facing: 1 | -1, front = false): CharacterPose {
   return { x, y: 0, vx: 0, vy: 0, grounded: true, anim: 'idle', animTime: 0, facing, sprinting: false, shadowY: null, front };
 }
 
+/** A runner in the lobby crowd: idles and now and then hops, each on its own rhythm. */
+function CrowdRunner({ id, x }: { id: CharacterId; x: number }) {
+  const pose = useRef(makePose(x, -1));
+  // A stable, per-spot rhythm so the crowd doesn't hop in unison.
+  const offset = (x * 2.37) % 7;
+  useFrame(({ clock }) => {
+    const p = pose.current;
+    const cycle = (clock.elapsedTime + offset) % 7;
+    p.anim = cycle > 5.6 ? 'victory' : 'idle';
+    p.animTime = cycle > 5.6 ? cycle - 5.6 : cycle;
+  });
+  return <CharacterModel id={id} source={() => pose.current} />;
+}
+
 /** One character in the select line-up: hops while selected, clickable. */
 function LineupCharacter({ id, x }: { id: CharacterId; x: number }) {
   const selected = useSettings((s) => s.character === id);
@@ -64,7 +78,7 @@ function LineupCharacter({ id, x }: { id: CharacterId; x: number }) {
  * right of the menu), or the whole line-up for character select. The camera glides and zooms
  * between the two framings and otherwise holds perfectly still.
  */
-export function MenuScene() {
+export function MenuScene({ crowd }: { crowd?: CharacterId[] } = {}) {
   const sim = useMemo(() => new GameSimulation(new EndlessGenerator(2024).level, { chase: false }), []);
   const { camera, size, gl } = useThree();
   const selecting = useGame((s) => s.phase === 'select');
@@ -94,7 +108,7 @@ export function MenuScene() {
     // Menu: runner sits right of centre (the menu is on the left). Select: centred line-up, closer.
     const aspect = size.width / size.height;
     // Select: feet sit ~70% down the screen, above the cards. Menu: runner at ~65% across, low on screen.
-    const target = selecting ? { x: LINEUP_CENTER, y: 1.9, h: Math.max(8, 16 / aspect) } : { x: 6.5 - 0.15 * 11 * aspect, y: 3.8, h: 11 };
+    const target = selecting ? { x: LINEUP_CENTER, y: 1.9, h: Math.max(8, (LINEUP_X[LINEUP_X.length - 1] - LINEUP_X[0] + 3) / aspect) } : { x: 6.5 - 0.15 * 11 * aspect, y: 3.8, h: 11 };
     const v = view.current;
     const k = 1 - Math.exp(-dt * 4);
     v.x += (target.x - v.x) * k;
@@ -107,11 +121,12 @@ export function MenuScene() {
   return (
     <>
       <PlatformViews sim={sim} />
-      {selecting ? (
+      {crowd ? null : selecting ? (
         CHARACTERS.map((c, i) => <LineupCharacter key={c.id} id={c.id} x={LINEUP_X[i]} />)
       ) : (
         <CharacterModel id={character} source={() => pose.current} />
       )}
+      {crowd?.map((id, i) => <CrowdRunner key={`${i}-${id}`} id={id} x={8.2 + (i - (crowd.length - 1) / 2) * 1.3} />)}
     </>
   );
 }

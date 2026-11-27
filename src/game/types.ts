@@ -37,7 +37,9 @@ export type DeathCause =
   | 'caterpillar'
   | 'fish'
   | 'barrel'
-  | 'tnt';
+  | 'tnt'
+  /** Multiplayer: the player's connection dropped mid-match. */
+  | 'disconnect';
 
 export interface PlayerStats {
   stomps: number;

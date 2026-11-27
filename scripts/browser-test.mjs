@@ -33,24 +33,24 @@ const hud = (page) => page.evaluate(() => document.querySelector('.hud-top')?.te
   await page.goto(url, { waitUntil: 'networkidle' });
   await wait(3000);
   await page.screenshot({ path: `${out}/01-menu.png` });
-  await page.getByText('HOW TO PLAY').click();
+  await page.getByRole('button', { name: /How to play/ }).click();
   await wait(500);
   await page.screenshot({ path: `${out}/02-howto.png` });
-  await page.getByText('Got it!').click();
+  await page.getByRole('button', { name: /Got it/ }).click();
 
-  await page.getByText('PLAY', { exact: true }).click();
-  await page.getByText('START', { exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Start run' }).click();
   await wait(1500);
   await page.keyboard.press('Escape');
   await wait(400);
-  const paused = await page.getByText('RESUME').count();
+  const paused = await page.getByRole('button', { name: 'Resume' }).count();
   log('pause menu visible:', paused === 1);
   await page.screenshot({ path: `${out}/03-paused.png` });
   const t1 = await hud(page);
   await wait(800);
   const t2 = await hud(page);
   log('timer frozen while paused:', t1 === t2, JSON.stringify(t1));
-  await page.getByText('RESUME').click();
+  await page.getByRole('button', { name: 'Resume' }).click();
   await wait(300);
 
   // Run, jumping the first gap
@@ -65,16 +65,16 @@ const hud = (page) => page.evaluate(() => document.querySelector('.hud-top')?.te
   log('HUD after run:', JSON.stringify(await hud(page)));
 
   // Stand still until the bramble arrives
-  for (let i = 0; i < 40 && !(await page.getByText('GAME OVER').count()); i++) await wait(500);
+  for (let i = 0; i < 40 && !(await page.locator('.panel.result').count()); i++) await wait(500);
   await page.screenshot({ path: `${out}/05-gameover.png` });
   log('game over screen:', JSON.stringify(await page.evaluate(() => document.querySelector('.panel.result')?.textContent)));
   await page.keyboard.press('Enter');
   await wait(1500);
-  log('restarted (HUD visible, no result):', (await page.locator('.hud').count()) === 1 && (await page.getByText('GAME OVER').count()) === 0);
+  log('restarted (HUD visible, no result):', (await page.locator('.hud').count()) === 1 && (await page.locator('.panel.result').count()) === 0);
   await page.getByRole('button', { name: 'Pause' }).click();
-  await page.getByText('MAIN MENU').click();
+  await page.getByRole('button', { name: 'Main menu' }).click();
   await wait(800);
-  log('back at menu:', (await page.getByText('SURVIVE THE JUNGLE').count()) === 1);
+  log('back at menu:', (await page.locator('.logo').count()) === 1);
   await page.context().close();
 }
 
@@ -83,8 +83,8 @@ for (let n = 2; n <= 5; n++) {
   const page = await newPage();
   await page.goto(`${url}/?section=${n}`, { waitUntil: 'networkidle' });
   await wait(1500);
-  await page.getByText('PLAY', { exact: true }).click();
-  await page.getByText('START', { exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Start run' }).click();
   await wait(1800);
   await page.keyboard.down('KeyD');
   await wait(n === 2 ? 700 : 900);
@@ -101,8 +101,8 @@ for (let n = 2; n <= 5; n++) {
   await page.goto(url, { waitUntil: 'networkidle' });
   await wait(1500);
   await page.screenshot({ path: `${out}/20-phone-menu.png` });
-  await page.getByText('PLAY', { exact: true }).tap();
-  await page.getByText('START', { exact: true }).tap();
+  await page.getByRole('button', { name: 'Play', exact: true }).tap();
+  await page.getByRole('button', { name: 'Start run' }).tap();
   await wait(1500);
   const controls = await page.locator('.tbtn').count();
   log('touch buttons:', controls);
@@ -125,8 +125,8 @@ for (let n = 2; n <= 5; n++) {
   await page.addInitScript(() => localStorage.setItem('junglerumble.settings.v1', JSON.stringify({ quality: 'low' })));
   await page.goto(url, { waitUntil: 'networkidle' });
   await wait(1500);
-  await page.getByText('PLAY', { exact: true }).click();
-  await page.getByText('START', { exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Start run' }).click();
   await wait(1500);
   await page.screenshot({ path: `${out}/30-low-quality.png` });
   const fps = await page.evaluate(

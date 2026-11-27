@@ -7,8 +7,11 @@ import type { AnimationState } from '../../game/types';
 import { getShadowTexture } from '../textures';
 import { duckVoxels, parrotVoxels, penguinVoxels } from './voxel/birds';
 import { catVoxels } from './voxel/cat';
+import { chameleonVoxels } from './voxel/chameleon';
+import { chickenVoxels } from './voxel/chicken';
 import { crocVoxels } from './voxel/croc';
 import { dogVoxels } from './voxel/dog';
+import { foxVoxels } from './voxel/fox';
 import { VoxelCharacter, type CharacterVoxels } from './voxel/kit';
 import { otterVoxels } from './voxel/otter';
 import { ratVoxels } from './voxel/rat';
@@ -39,6 +42,9 @@ const STYLES: Record<CharacterId, Style> = {
   parrot: { Model: voxel(parrotVoxels), wings: true, tailLift: 0.06, tailSway: 0.12, tailBase: -0.75, legSwing: 0.8 },
   duck: { Model: voxel(duckVoxels), wings: true, tailLift: 0, tailSway: 0.5, tailBase: 0.5, legSwing: 0.85 },
   penguin: { Model: voxel(penguinVoxels), wings: true, tailLift: 0, tailSway: 0.3, tailBase: -0.2, legSwing: 0.6 },
+  chicken: { Model: voxel(chickenVoxels), wings: true, tailLift: 0.1, tailSway: 0.4, tailBase: 0.3, legSwing: 0.85 },
+  chameleon: { Model: voxel(chameleonVoxels), tailLift: -0.35, tailSway: 0.2, tailBase: 0.1, legSwing: 0.7 },
+  fox: { Model: voxel(foxVoxels), tailLift: 0.12, tailSway: 0.45, tailBase: -0.15, legSwing: 0.95 },
 };
 
 const SIDE = [1, -1] as const;

@@ -1,7 +1,13 @@
 import { create } from 'zustand';
 import type { RecordFlags, RunSummary } from './statsStore';
 
-export type Phase = 'menu' | 'select' | 'playing' | 'paused' | 'gameover' | 'victory';
+export type Phase = 'menu' | 'select' | 'playing' | 'paused' | 'gameover' | 'victory' | 'multiplayer';
+
+/** A single-player run is on screen (HUD, pause, results). */
+export const isSoloRun = (phase: Phase) => phase === 'playing' || phase === 'paused' || phase === 'gameover' || phase === 'victory';
+
+/** Opened from an invite link (?room=CODE): start in the online mode. */
+const invited = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('room');
 export type Overlay = 'none' | 'settings' | 'howto' | 'stats';
 
 export interface HudState {
@@ -42,6 +48,7 @@ interface GameStore {
   flash: { id: number; kind: 'hurt' } | null;
 
   openSelect: () => void;
+  openMultiplayer: () => void;
   startRun: () => void;
   restart: () => void;
   pause: () => void;
@@ -58,7 +65,7 @@ let bannerId = 0;
 let flashId = 0;
 
 export const useGame = create<GameStore>((set, get) => ({
-  phase: 'menu',
+  phase: invited ? 'multiplayer' : 'menu',
   overlay: 'none',
   runId: 0,
   hud: EMPTY_HUD,
@@ -67,6 +74,7 @@ export const useGame = create<GameStore>((set, get) => ({
   flash: null,
 
   openSelect: () => set({ phase: 'select', overlay: 'none' }),
+  openMultiplayer: () => set({ phase: 'multiplayer', overlay: 'none', banner: null, hud: EMPTY_HUD }),
   startRun: () => set((s) => ({ phase: 'playing', overlay: 'none', runId: s.runId + 1, hud: EMPTY_HUD, result: null, banner: null })),
   restart: () => get().startRun(),
   pause: () => {

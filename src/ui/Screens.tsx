@@ -5,7 +5,7 @@ import { useStats } from '../game/state/statsStore';
 import { Btn, formatDistance, formatTime } from './common';
 
 export function MainMenu() {
-  const { openSelect, setOverlay } = useGame();
+  const { openSelect, openMultiplayer, setOverlay } = useGame();
   const stats = useStats((s) => s.stats);
   return (
     <div className="screen menu">
@@ -18,6 +18,9 @@ export function MainMenu() {
         <nav className="menu-list">
           <Btn variant="primary" onClick={openSelect} autoFocus>
             Play
+          </Btn>
+          <Btn variant="ghost" onClick={openMultiplayer}>
+            Play online
           </Btn>
           <Btn variant="link" onClick={() => setOverlay('howto')}>
             How to play

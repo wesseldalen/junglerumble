@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { audio } from './audio/AudioEngine';
 import { inputManager } from './game/input/InputManager';
 import { CHARACTERS } from './game/characters';
-import { useGame } from './game/state/gameStore';
+import { isSoloRun, useGame } from './game/state/gameStore';
 import { useSettings } from './game/state/settingsStore';
 import { cameraShake } from './render/camera/CameraRig';
 import { ParticleRenderer } from './render/effects/Particles';
@@ -17,6 +17,7 @@ import { GameUI } from './ui/GameUI';
 // fast; it is preloaded in the background while the player is on the menu.
 const loadGameScene = () => import('./render/GameScene');
 const GameScene = lazy(() => loadGameScene().then((m) => ({ default: m.GameScene })));
+const MultiplayerCanvas = lazy(() => import('./render/MultiplayerCanvas'));
 
 /** Keeps audio, input and global options in sync with app state. */
 function useAppEffects() {
@@ -122,7 +123,7 @@ export default function App() {
   const runId = useGame((s) => s.runId);
   const quality = useSettings((s) => s.quality);
   const dpr = usePixelDpr(PIXEL_ROWS[quality]);
-  const inRun = phase !== 'menu' && phase !== 'select';
+  const inRun = isSoloRun(phase);
 
   return (
     <div className="app">
@@ -141,7 +142,7 @@ export default function App() {
       >
         <Suspense fallback={null}>
           <Backdrop />
-          {inRun ? <GameScene key={runId} /> : <MenuScene />}
+          {phase === 'multiplayer' ? <MultiplayerCanvas /> : inRun ? <GameScene key={runId} /> : <MenuScene />}
           <ParticleRenderer />
         </Suspense>
       </Canvas>

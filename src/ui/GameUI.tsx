@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
-import { useGame } from '../game/state/gameStore';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { isSoloRun, useGame } from '../game/state/gameStore';
 import { useSettings } from '../game/state/settingsStore';
 import { HowToPlayPanel, SettingsPanel, StatsPanel } from './Panels';
 import { CharacterSelect, MainMenu, PauseMenu, ResultScreen } from './Screens';
 import { Banner, Flash, Hud, TouchControls } from './Hud';
+
+// The online mode (and Firebase with it) loads only when someone opens it.
+const MultiplayerUI = lazy(() => import('./multiplayer/MultiplayerUI'));
 
 function useIsTouchDevice() {
   const [touch, setTouch] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
@@ -22,14 +25,20 @@ export function GameUI() {
   const touchSetting = useSettings((s) => s.showTouchControls);
   const touchDevice = useIsTouchDevice();
   const showTouch = touchSetting === 'on' || (touchSetting === 'auto' && touchDevice);
-  const inRun = phase !== 'menu' && phase !== 'select';
+  const inRun = isSoloRun(phase);
+  const online = phase === 'multiplayer';
   const close = () => setOverlay('none');
 
   return (
     <div className="ui">
       {inRun && <Hud touch={showTouch} />}
       {phase === 'playing' && showTouch && <TouchControls />}
-      {inRun && <Banner />}
+      {(inRun || online) && <Banner />}
+      {online && (
+        <Suspense fallback={null}>
+          <MultiplayerUI touch={showTouch} />
+        </Suspense>
+      )}
       <Flash />
 
       {phase === 'menu' && overlay === 'none' && <MainMenu />}

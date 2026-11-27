@@ -64,7 +64,7 @@ function groundBelow(sim: GameSimulation, x: number, feet: number) {
   return best;
 }
 
-function toPose(sim: GameSimulation, p: PlayerState, pose: CharacterPose): CharacterPose {
+export function toPose(sim: GameSimulation, p: PlayerState, pose: CharacterPose): CharacterPose {
   const feet = p.position.y - PLAYER.halfExtentY - PLAYER.skin;
   pose.x = p.position.x;
   pose.y = feet;
@@ -79,11 +79,22 @@ function toPose(sim: GameSimulation, p: PlayerState, pose: CharacterPose): Chara
   return pose;
 }
 
+export interface FeedbackOptions {
+  /** The player whose view this is (sounds are placed around them). */
+  localId: string;
+  /**
+   * Multiplayer: other runners' events only make sound nearby, and the run's end is the host's
+   * call (no local game-over or records).
+   */
+  versus?: boolean;
+}
+
 /** Translates simulation events into sound, particles, camera shake and UI. */
-function useEventFeedback(sim: GameSimulation) {
+export function useEventFeedback(sim: GameSimulation, { localId, versus = false }: FeedbackOptions = { localId: LOCAL_PLAYER_ID }) {
   useEffect(() => {
     const timers: number[] = [];
-    const local = () => sim.getPlayer(LOCAL_PLAYER_ID);
+    const local = () => sim.getPlayer(localId);
+    const mine = (e: GameEvent) => !('playerId' in e) || e.playerId === localId;
     const near = (x: number, range = 22) => {
       const p = local();
       return p ? Math.abs(p.position.x - x) < range : false;
@@ -107,6 +118,8 @@ function useEventFeedback(sim: GameSimulation) {
     };
 
     const handle = (e: GameEvent) => {
+      // In a versus round, other runners' own events (jumps, steps, sections) aren't ours.
+      if (versus && !mine(e) && e.type !== 'eliminated' && e.type !== 'stomp') return;
       switch (e.type) {
         case 'jump':
           audio.play('jump');
@@ -132,22 +145,28 @@ function useEventFeedback(sim: GameSimulation) {
           cameraShake.add(0.08);
           break;
         case 'stomp':
+          if (!mine(e) && !near(e.x, 16)) break;
           audio.play('stomp');
           fx.emit('sparkle', e.x, e.y, 0, 14);
           fx.emit('dust', e.x, e.y - 0.3, 0, 8);
           cameraShake.add(0.14);
           break;
         case 'eliminated':
-          audio.play('eliminated');
           if (e.cause === 'water') fx.emit('splash', e.x, sim.level.waterY, 0, 26);
-          else fx.emit('thorn', e.x, e.y, 0, 14);
+          else if (e.cause !== 'disconnect') fx.emit('thorn', e.x, e.y, 0, 14);
           fx.emit('sparkle', e.x, e.y, 0, 12);
+          if (!mine(e)) {
+            if (near(e.x, 26)) audio.play('eliminated', 0.6);
+            break;
+          }
+          audio.play('eliminated');
           game().triggerFlash('hurt');
           cameraShake.add(0.55);
           audio.setDanger(0);
-          endRun(false);
+          if (!versus) endRun(false);
           break;
         case 'victory':
+          if (versus) break;
           audio.play('victory');
           for (let i = 0; i < 4; i++) {
             timers.push(window.setTimeout(() => fx.emit('sparkle', e.x + (Math.random() - 0.5) * 4, e.y + 1 + Math.random() * 2, 0, 30, { speedMul: 1.5 }), i * 350));
@@ -217,20 +236,20 @@ function useEventFeedback(sim: GameSimulation) {
     };
     const off = sim.on(handle);
     audio.setIntensity(0);
-    game().showBanner(sim.level.sections[0].name, 'How far can you go?', BIOMES[sim.level.sections[0].theme].accent);
+    if (!versus) game().showBanner(sim.level.sections[0].name, 'How far can you go?', BIOMES[sim.level.sections[0].theme].accent);
     return () => {
       off();
       timers.forEach((t) => window.clearTimeout(t));
       audio.setDanger(0);
     };
-  }, [sim]);
+  }, [sim, localId, versus]);
 }
 
 /** Pushes HUD values to the UI store ~12 times per second. */
-function HudBridge({ sim }: { sim: GameSimulation }) {
+export function HudBridge({ sim, localId = LOCAL_PLAYER_ID }: { sim: GameSimulation; localId?: string }) {
   const acc = useRef(0);
   useFrame((_, dt) => {
-    const p = sim.getPlayer(LOCAL_PLAYER_ID);
+    const p = sim.getPlayer(localId);
     if (!p) return;
     acc.current += dt;
     if (acc.current < 0.08) return;
@@ -252,7 +271,7 @@ function HudBridge({ sim }: { sim: GameSimulation }) {
  * compiles a material when an object using it is first drawn, which used to cause a hitch the
  * first time a new kind of enemy or hazard appeared on screen.
  */
-function ShaderPrewarm({ sim }: { sim: GameSimulation }) {
+export function ShaderPrewarm({ sim }: { sim: GameSimulation }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
@@ -267,6 +286,26 @@ function ShaderPrewarm({ sim }: { sim: GameSimulation }) {
     void gl.compileAsync(scene, camera).catch(() => {});
   });
   return null;
+}
+
+/** The track and everything on it (shared by single-player and multiplayer). */
+export function WorldViews({ sim }: { sim: GameSimulation }) {
+  return (
+    <>
+      <ShaderPrewarm sim={sim} />
+      <ZoneGates />
+      <PlatformViews sim={sim} />
+      {/* Enemies, hazards and props are modelled smooth, then rebuilt from blocks. */}
+      {/* Creatures get chunky blocks (strongly pixelated); hazards a little finer. */}
+      <Voxelize size={0.13}>
+        <EnemyViews sim={sim} />
+      </Voxelize>
+      <Voxelize size={0.09}>
+        <HazardViews sim={sim} />
+      </Voxelize>
+      <Bramble sim={sim} />
+    </>
+  );
 }
 
 const newRunSeed = () => Math.floor(Math.random() * 1e9);
@@ -324,18 +363,7 @@ export function GameScene() {
     <>
       <SimulationRunner sim={sim} />
       <HudBridge sim={sim} />
-      <ShaderPrewarm sim={sim} />
-      <ZoneGates />
-      <PlatformViews sim={sim} />
-      {/* Enemies, hazards and props are modelled smooth, then rebuilt from blocks. */}
-      {/* Creatures get chunky blocks (strongly pixelated); hazards a little finer. */}
-      <Voxelize size={0.13}>
-        <EnemyViews sim={sim} />
-      </Voxelize>
-      <Voxelize size={0.09}>
-        <HazardViews sim={sim} />
-      </Voxelize>
-      <Bramble sim={sim} />
+      <WorldViews sim={sim} />
       <CharacterModel id={character} source={poseSource} />
       <CameraRig target={cameraSource} minX={level.sections[0].startX + 6} />
     </>

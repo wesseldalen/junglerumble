@@ -1,7 +1,8 @@
 # junglerumble — Survive the Jungle
 
-An endless 2D pixel-art jungle run. Pick one of eight runners (a rat, crocodile, otter, dog, cat,
-parrot, duck or penguin) and see how far you get: the level is generated while you
+An endless 2D pixel-art jungle run. Pick one of eleven runners (a rat, crocodile, otter, dog, cat,
+parrot, duck, penguin, chicken, chameleon or fox) and see how far you get, alone or online against up
+to seven friends: the level is generated while you
 play and never ends, and the Creeping Bramble keeps closing in from behind. Characters are
 cosmetic; all share the same physics.
 
@@ -13,6 +14,7 @@ npm run dev        # http://localhost:5173
 npm test           # simulation + physics tests, incl. a bot that beats the whole level
 npm run build      # static production build in dist/
 npm run test:e2e -- http://localhost:5173 ./shots   # browser smoke test (uses installed Chrome)
+# online multiplayer: see "Online multiplayer" below
 ```
 
 `?preview=rat&angle=35&anim=run` shows a character model sheet (rat | croc | otter | dog).
@@ -67,10 +69,116 @@ npm run test:e2e -- http://localhost:5173 ./shots   # browser smoke test (uses i
   baked block ambient occlusion. Terrain builds only its visible front layer, and new pieces are
   meshed a few per frame (`buildQueue.ts`) so streaming never hitches. Enemies and hazards are
   modelled smooth and converted to blocks at runtime (`voxelize.tsx`).
-- **Characters:** eight block animals in `src/render/characters/voxel` (rat, crocodile, otter,
-  dog, cat, and the birds in `birds.ts`: parrot, duck and penguin, whose arms are flapping
-  wings), all animated by one shared procedural animator.
+- **Characters:** eleven block animals in `src/render/characters/voxel` (rat, crocodile, otter,
+  dog, cat, chameleon, fox, and the birds: parrot, duck, penguin and chicken, whose arms are
+  flapping wings), all animated by one shared procedural animator.
 - **UI:** smoked-glass panels, Space Grotesk and Inter type, one muted gold accent.
+
+## Online multiplayer
+
+**Play online** on the main menu: create a lobby (you're the host) or join one with its 5-letter code
+or an invite link (`?room=CODE`). Up to 8 runners pick their animals and press Ready; the host
+starts, everyone gets the same countdown, and all run the same seeded jungle together. Last runner
+standing wins; everyone sees the same results, and the host can play again or go back to the lobby.
+Single-player is untouched and doesn't load any of this (Firebase is a separate chunk loaded on
+demand).
+
+### Running it locally (Firebase Emulator Suite)
+
+The emulators need Java 11+ (`brew install openjdk`, or any JDK on your `PATH`).
+
+```bash
+npm run emulators   # Auth + Realtime Database emulators (ports 9099 / 9000)
+npm run dev         # with no Firebase config in dev, the game talks to the emulators
+```
+
+Open the game in two or more tabs or browsers: each tab is its own anonymous player (session
+persistence), and a refresh keeps you the same player in the same room. Phones on the same network
+work too (the emulators listen on all interfaces).
+
+```bash
+npm run test:rules  # security rules tests (starts the database emulator itself)
+npm run test:mp     # 4 separate browser sessions play through lobby, match, results, play
+                    # again, a disconnect and a host leaving (needs emulators + dev server running)
+```
+
+### Deploying with a real Firebase project
+
+1. Create a project, enable **Authentication → Anonymous** and the **Realtime Database**.
+2. Copy `.env.example` to `.env.local` and fill in the web app config (public identifiers, not
+   secrets; never put service-account keys in the frontend).
+3. Deploy the rules: `npx firebase deploy --only database --project <your-project-id>`.
+4. `npm run build` and deploy `dist/` as before (on Vercel, add the `VITE_FIREBASE_*` variables).
+
+### How it works
+
+```
+src/net/
+  firebase.ts, auth.ts      init (env config or emulators), anonymous sign-in
+  roomCode.ts, rooms.ts     codes, create/join/leave (transactions), host operations
+  presence.ts, clock.ts     onDisconnect presence, shared server clock
+  session.ts, store.ts      the room you're in: focused listeners, host hand-over, UI actions
+  match/MatchSession.ts     one round on this device: same seed, fixed 60 Hz steps on the server clock
+  match/HostAuthority.ts    host: applies everyone's inputs, decides deaths and the winner, publishes
+  match/ClientSync.ts       others: send inputs, predict + reconcile own runner, interpolate the rest
+src/render/MultiplayerScene.tsx   all runners with name tags, camera follows you (then the leader)
+src/ui/multiplayer/               home, lobby, in-round HUD + countdown, results
+database.rules.json               security rules (tests in src/net/__tests__/database.rules.ts)
+```
+
+- **Host-authoritative.** The host's browser runs the one authoritative simulation. Other players
+  send compact inputs (throttled to at most ~15/s while they change, plus a heartbeat; jump
+  presses are counted so none get lost) and the host publishes snapshots 12 times a second
+  (positions, velocities, packed flags, animation, deaths). Rendering runs at the normal frame rate
+  regardless.
+- **Same world everywhere.** Every client builds the level from the round's seed and steps it at a
+  fixed rate from the same server-clock start time, so platforms, hazards and the bramble line up.
+- **Prediction and reconciliation.** Your own runner moves instantly on your device. Each snapshot
+  is compared with where you were one trip earlier (the host applies your inputs that much later);
+  small differences are eased out, large ones snap. Other runners are drawn ~120 ms in the past,
+  interpolated between snapshots.
+- **Only the host decides.** A client's own simulation never eliminates anyone; deaths, the
+  ranking and the winner come from the host, and the rules let only the host write snapshots,
+  results and room status.
+
+Database layout (lobby listeners never see the high-frequency nodes):
+
+```
+rooms/{CODE}/ hostId, status (lobby → countdown → playing → results → lobby), createdAt, maxPlayers
+              slots/{0..7}: uid             a seat; claiming one is joining (enforces the cap of 8)
+              players/{uid}: name, character, ready, connected, slot, joinedAt
+              match: round, seed, startAt, roster      written by the host per round
+              snap: r, k, t, c, p/{uid}               host → all, ~12 Hz
+              result: round, winner, ranking          host only
+              inputs/{uid}: r, s, b, j                each player → host
+```
+
+The rules (tested against the emulator): only signed-in players can read rooms, and only by code;
+you can only write your own player entry and inputs; your entry must point at the seat you hold;
+seats can only be claimed in the lobby (no joining a running match); only the host starts rounds,
+publishes snapshots and results and changes the status, along valid transitions only; a player
+may take over as host only when the host is disconnected or gone; all data is shape- and
+size-validated.
+
+Connections: presence uses `onDisconnect` (you're marked disconnected and your inputs are dropped
+when the tab closes or the network goes; Firebase reconnects automatically and presence is
+re-armed). A runner who disconnects mid-round is out after 2.5 s. If the host leaves or
+disconnects mid-round, everyone is told the match ended, the longest-seated connected player
+becomes host and the room returns to the lobby (no live host migration). A refresh rejoins your
+room. Rooms aren't deleted when someone drops; the last host to leave deletes the room.
+
+**Known limitations of this first version**
+
+- Client-hosted authority suits casual play but isn't cheat-proof: a modified host client could
+  cheat. `HostAuthority` (inputs in, snapshots and results out) is the seam where a dedicated
+  server running the same `GameSimulation` would slot in.
+- The host's connection quality affects everyone, and a host's runner has no latency. A host whose
+  tab is hidden keeps simulating from a background timer, but browsers throttle it (keep the tab
+  open for the best round).
+- Under latency, a timing-tight death can differ from what your screen showed for a moment (the
+  host's verdict wins). Platforms another runner crumbles are only exact on the host's screen.
+- Abandoned rooms (everyone closed their browser) stay in the database. The rules allow deleting
+  rooms older than 6 hours; a scheduled Cloud Function with admin access should prune them.
 
 ## Controls
 
@@ -112,9 +220,10 @@ Key ideas:
   `KinematicCharacterController` (swept collisions, sliding, snap-to-ground, autostep).
   Platforms are fixed bodies teleported each step; riding a moving platform is an exact carry
   applied by the simulation.
-- **Multiplayer-ready.** Players live in a `Map<id, PlayerState>` and each gets an `InputState`
-  via `setInput(id, input)`. A networked version can feed remote inputs (or replicate state)
-  without touching gameplay systems. No networking code exists yet.
+- **Multiplayer.** Players live in a `Map<id, PlayerState>` and each gets an `InputState` via
+  `setInput(id, input)`. Online play (`src/net`) feeds remote inputs into the host's simulation;
+  clients mark remote players `external` (driven by snapshots) and run with `authority: false`
+  (no local eliminations). See "Online multiplayer".
 - **Level as data.** The endless generator emits plain `LevelDef` chunks built with a small DSL;
   the simulation appends and prunes them. A reflex bot test (`src/game/__tests__/autopilot.ts`)
   proves generated runs are passable.

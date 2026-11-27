@@ -85,7 +85,8 @@ export function resolvePlayerInteractions(sim: GameSimulation, p: PlayerState) {
 }
 
 export function eliminate(sim: GameSimulation, p: PlayerState, cause: DeathCause) {
-  if (!p.isAlive) return;
+  // A non-authoritative (multiplayer client) simulation waits for the host's verdict.
+  if (!p.isAlive || !sim.authoritative) return;
   p.isAlive = false;
   p.eliminatedBy = cause;
   p.velocity.x = 0;

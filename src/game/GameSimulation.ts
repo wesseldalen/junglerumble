@@ -9,6 +9,7 @@ import { createPlayerState, updatePlayer } from './systems/playerSystem';
 import { resolvePlayerInteractions, updateChase } from './systems/rulesSystem';
 import {
   EMPTY_INPUT,
+  type DeathCause,
   type ChaseState,
   type EnemyRuntime,
   type GameEvent,
@@ -23,6 +24,11 @@ export interface SimulationOptions {
   chase: boolean;
   /** Endless mode: generates the level ahead of the players and forgets it behind them. */
   generator?: EndlessGenerator;
+  /**
+   * Whether this simulation decides eliminations (default true). A multiplayer client predicts
+   * its own movement but leaves life and death to the host: see `forceEliminate`.
+   */
+  authority?: boolean;
 }
 
 /** How far ahead of the leading player the level is generated, and kept behind the last one. */
@@ -61,6 +67,11 @@ export class GameSimulation {
   readonly chase: ChaseState;
 
   private readonly inputs = new Map<string, InputState>();
+  /**
+   * Players whose state is driven from outside (remote players on a multiplayer client, set from
+   * the host's snapshots): not moved, collided or ruled on by this simulation.
+   */
+  readonly external = new Set<string>();
   private readonly listeners = new Set<GameEventListener>();
   private pending: GameEvent[] = [];
 
@@ -85,8 +96,8 @@ export class GameSimulation {
     this.physics = null;
   }
 
-  addPlayer(id: string) {
-    const p = createPlayerState(id, this.level.start.x, this.level.start.y);
+  addPlayer(id: string, offsetX = 0) {
+    const p = createPlayerState(id, this.level.start.x + offsetX, this.level.start.y);
     this.players.set(id, p);
     this.physics?.addPlayer(id, p.position);
     return p;
@@ -142,17 +153,33 @@ export class GameSimulation {
     if (this.status === 'running') this.time += dt;
 
     updatePlatforms(this, dt);
-    for (const p of this.players.values()) updatePlayer(this, p, this.inputFor(p.id), dt);
+    for (const p of this.players.values()) if (!this.external.has(p.id)) updatePlayer(this, p, this.inputFor(p.id), dt);
     updateEnemies(this, dt);
     updateHazards(this, dt);
     updateChase(this, dt);
     for (const p of this.players.values()) {
+      if (this.external.has(p.id)) continue;
       resolvePlayerInteractions(this, p);
       this.updateProgress(p);
     }
     this.updateStatus();
     this.streamWorld();
     this.flush();
+  }
+
+  /** Whether this simulation may eliminate players by itself. */
+  get authoritative() {
+    return this.options.authority !== false;
+  }
+
+  /** Applies an elimination decided elsewhere (the multiplayer host). */
+  forceEliminate(p: PlayerState, cause: DeathCause) {
+    if (!p.isAlive) return;
+    p.isAlive = false;
+    p.eliminatedBy = cause;
+    p.velocity.x = 0;
+    p.velocity.y = 0;
+    this.emit({ type: 'eliminated', playerId: p.id, cause, x: p.position.x, y: p.position.y });
   }
 
   /** Adds a generated chunk to the running world. */
