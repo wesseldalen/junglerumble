@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { PlatformDef } from '../../game/level/types';
 import { createRng, type Rng } from '../../game/math';
-import { GROUND, LEAF, MOSS, WOOD, blob, leafPaint, mossOver, pickc, vine } from './blocks';
+import { GROUND, LEAF, WOOD, blob, leafPaint, leavesFor, mossOver, pickc, vine } from './blocks';
 import { VoxelGrid, hash3, jitter, meshVoxels, noise3, shade } from './VoxelGrid';
 
 /**
@@ -94,8 +94,8 @@ export function ruinStack(def: PlatformDef) {
         }
       }
     }
-  mossOver(g, 0, nx - 1, 0, nz - 1, MOSS, 0.7, Math.floor(def.x));
-  for (let i = 1; i < nx - 1; i += rng.int(3, 7)) vine(g, rng, i, ny - 1, nz, rng.int(2, Math.min(16, ny - 1)), 0x4fa83a);
+  mossOver(g, 0, nx - 1, 0, nz - 1, GROUND[def.theme].grass, 0.7, Math.floor(def.x));
+  for (let i = 1; i < nx - 1; i += rng.int(3, 7)) vine(g, rng, i, ny - 1, nz, rng.int(2, Math.min(16, ny - 1)), GROUND[def.theme].grassDark);
   return meshVoxels(g, { size: PV, origin: [-def.w / 2 + PV / 2, bottom + PV / 2, -def.d / 2 + PV / 2], skipBack: true });
 }
 
@@ -118,8 +118,8 @@ export function stoneSlab(def: PlatformDef) {
         if ((i === 0 || i === nx - 1) && (j === 0 || j === ny - 1) && hash3(i, j, k) > 0.5) continue;
         g.set(i, j, k, seam ? shade(stone, 0.72) : jitter(stone, i, j, k, 0.06));
       }
-  mossOver(g, 0, nx - 1, 0, nz - 1, MOSS, 0.5, Math.floor(def.x));
-  if (rng.chance(0.6)) for (let i = 2; i < nx - 2; i += rng.int(5, 9)) vine(g, rng, i, ny - 1, nz, rng.int(2, 6));
+  mossOver(g, 0, nx - 1, 0, nz - 1, GROUND[def.theme].grass, 0.5, Math.floor(def.x));
+  if (rng.chance(0.6)) for (let i = 2; i < nx - 2; i += rng.int(5, 9)) vine(g, rng, i, ny - 1, nz, rng.int(2, 6), GROUND[def.theme].grassDark);
   return meshVoxels(g, { size: PV, origin: [-def.w / 2 + PV / 2, bottom + PV / 2, -def.d / 2 + PV / 2] });
 }
 
@@ -184,7 +184,7 @@ export function beam(def: PlatformDef, extraW = 0.3, leaves = true) {
   if (leaves)
     for (const end of [0, nx - 1]) {
       const cy = ny - 1;
-      blob(g, end, cy, nz / 2, 3, 2, 3, leafPaint(cy, 2, LEAF, 3), { noise: 0.35, seed: end, sway: 0.5 });
+      blob(g, end, cy, nz / 2, 3, 2, 3, leafPaint(cy, 2, leavesFor(def.theme), 3), { noise: 0.35, seed: end, sway: 0.5 });
     }
   return finish(g, w, h, d);
 }
@@ -273,7 +273,7 @@ export function log(def: PlatformDef) {
         g.set(i, y, z, c);
       }
   // Moss blanket on top, a few mushrooms and flowers
-  mossOver(g, 0, n - 1, -Math.ceil(r), Math.ceil(r), MOSS, 0.6, Math.floor(def.x));
+  mossOver(g, 0, n - 1, -Math.ceil(r), Math.ceil(r), GROUND[def.theme].grass, 0.6, Math.floor(def.x));
   for (let k = 0; k < Math.round(def.w); k++) {
     const i = rng.int(2, n - 3);
     const t = g.topAt(i, 0);
@@ -287,7 +287,7 @@ export function log(def: PlatformDef) {
     for (const end of [-2, n + 1])
       for (let c = 0; c < 3; c++) {
         const cy = rng.range(-2, 3);
-        blob(g, end + rng.range(-2, 2), cy, rng.range(-3, 3), rng.range(2.5, 4), rng.range(2, 3), rng.range(2.5, 4), leafPaint(cy, 3, LEAF, c), { noise: 0.35, seed: c + end, sway: 0.6 });
+        blob(g, end + rng.range(-2, 2), cy, rng.range(-3, 3), rng.range(2.5, 4), rng.range(2, 3), rng.range(2.5, 4), leafPaint(cy, 3, leavesFor(def.theme), c), { noise: 0.35, seed: c + end, sway: 0.6 });
       }
   return meshVoxels(g, { size: PV, origin: [-def.w / 2 + PV / 2, 0, 0] });
 }
@@ -342,7 +342,7 @@ export function pot(def: PlatformDef) {
       }
   // Rim and dark soil inside
   for (let i = -1; i <= nx; i++) for (let k = -1; k <= nz; k++) g.set(i, ny, k, i < 1 || i > nx - 2 || k < 1 || k > nz - 2 ? shade(t.stone[1], 0.95) : 0x3a2a18);
-  mossOver(g, -1, nx, -1, nz, MOSS, 0.25, 5);
+  mossOver(g, -1, nx, -1, nz, GROUND[def.theme].grass, 0.25, 5);
   return meshVoxels(g, { size: PV, origin: [-w / 2 + PV / 2, -h / 2 + PV / 2, -(w * 0.9) / 2 + PV / 2] });
 }
 
@@ -354,7 +354,7 @@ export function seesawPlank(def: PlatformDef) {
   const paint = grain(pickc(rng, WOOD), Math.floor(def.x));
   for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) g.set(i, j, k, k === 0 || k === nz - 1 || i === 0 || i === nx - 1 ? shade(paint(i, j, k), 0.8) : paint(i, j, k));
   for (let i = 2; i < nx - 2; i += 6) for (const k of [1, nz - 2]) g.set(i, ny, k, NAIL);
-  mossOver(g, 0, nx - 1, 0, nz - 1, MOSS, 0.35, 9);
+  mossOver(g, 0, nx - 1, 0, nz - 1, GROUND[def.theme].grass, 0.35, 9);
   return finish(g, def.w, def.h, def.d);
 }
 

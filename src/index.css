@@ -634,6 +634,27 @@ kbd {
   animation: banner 3s ease both;
 }
 
+.banner-rule {
+  display: block;
+  width: 64px;
+  height: 4px;
+  margin: 0 auto 12px;
+  border-radius: 2px;
+  background: var(--biome, rgba(251, 248, 240, 0.8));
+  box-shadow: 0 0 18px var(--biome, transparent);
+  animation: banner-rule 3s ease both;
+}
+
+@keyframes banner-rule {
+  0% {
+    width: 0;
+  }
+  20%,
+  100% {
+    width: 64px;
+  }
+}
+
 .banner h3 {
   margin: 0;
   font: 600 34px var(--font-display);

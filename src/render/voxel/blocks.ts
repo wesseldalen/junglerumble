@@ -24,10 +24,183 @@ export interface GroundTint {
 export const GROUND: Record<SectionTheme, GroundTint> = {
   entrance: { grass: [0x86b35f, 0x8fba67, 0x7aa856, 0x99c272], grassDark: 0x628c49, soil: 0x977157, soilDark: 0x83624c, strata: 0xa47f63, stone: [0x9a958a, 0x8c877d, 0xa8a397], root: 0x6c4e3a },
   mushroom: { grass: [0x84b388, 0x8dbb90, 0x77a77c, 0x98c49a], grassDark: 0x5d8c62, soil: 0x936f62, soilDark: 0x7f5f54, strata: 0xa07d6f, stone: [0x968f98, 0x88828b, 0xa49ea6], root: 0x664a40 },
+  blossom: { grass: [0x8cbf7a, 0x96c684, 0x80b26f, 0xa8d494], grassDark: 0x6a9a5a, soil: 0x9a6f63, soilDark: 0x855d53, strata: 0xa88072, stone: [0xb0a3a6, 0xa29598, 0xbeb1b4], root: 0x7a4f48 },
   ruins: { grass: [0x9ab567, 0xa2bc6f, 0x8ca95c, 0xaac47a], grassDark: 0x728d4c, soil: 0xb39b7c, soilDark: 0x9c8569, strata: 0xc0a988, stone: [0xc2b8a2, 0xb3a993, 0xcec5b0], root: 0x74593e },
-  deep: { grass: [0x6f9e64, 0x78a66b, 0x63915a, 0x82af74], grassDark: 0x4e7a48, soil: 0x86664e, soilDark: 0x725643, strata: 0x937259, stone: [0x86908a, 0x78827c, 0x939c96], root: 0x5a4130 },
+  autumn: { grass: [0xcf8a3e, 0xd99a4a, 0xc27a34, 0xe4ae5e], grassDark: 0xa05a2a, soil: 0x8a5e44, soilDark: 0x744d38, strata: 0x9a6c50, stone: [0x9a8f84, 0x8c8278, 0xa89d92], root: 0x5e3e2a },
+  swamp: { grass: [0x6e8a4a, 0x768f50, 0x637e42, 0x84a05c], grassDark: 0x4a6234, soil: 0x5e5440, soilDark: 0x4c4434, strata: 0x6a5e48, stone: [0x6e746a, 0x62685e, 0x7a8076], root: 0x3e3a2a },
+  savanna: { grass: [0xd2bd5c, 0xdac566, 0xc4ae50, 0xe6d27c], grassDark: 0xa8903e, soil: 0xb07a4e, soilDark: 0x986642, strata: 0xc08a5c, stone: [0xb0a08a, 0xa2927c, 0xbeae98], root: 0x7a5232 },
   canopy: { grass: [0x92bd66, 0x9ac46e, 0x84af5a, 0xa4cb7a], grassDark: 0x6c934a, soil: 0xa37c5a, soilDark: 0x8d6a4d, strata: 0xb08a66, stone: [0xa49f93, 0x969185, 0xb2ada1], root: 0x6e5038 },
+  desert: { grass: [0xe8cf94, 0xedd69e, 0xdcc286, 0xf6e4b2], grassDark: 0xc8a86a, soil: 0xd4a66c, soilDark: 0xbe905a, strata: 0xe0b880, stone: [0xc8a882, 0xb89a76, 0xd6b890], root: 0xa87a4a },
+  crystal: { grass: [0x7fb8a8, 0x88c0b2, 0x72a99a, 0x9ad0c2], grassDark: 0x5a8a80, soil: 0x6c5a7e, soilDark: 0x5a4a6c, strata: 0x7c6a90, stone: [0x8a82a0, 0x7c7492, 0x9890ae], root: 0xc49cff },
+  deep: { grass: [0x6f9e64, 0x78a66b, 0x63915a, 0x82af74], grassDark: 0x4e7a48, soil: 0x86664e, soilDark: 0x725643, strata: 0x937259, stone: [0x86908a, 0x78827c, 0x939c96], root: 0x5a4130 },
+  frost: { grass: [0xeef3f8, 0xe4ecf4, 0xd6e2ee, 0xffffff], grassDark: 0xb4c8d8, soil: 0x8a8a92, soilDark: 0x74767e, strata: 0x9a9ca6, stone: [0xa8b2bc, 0x9aa4ae, 0xb6c0ca], root: 0xa8dcf4 },
+  volcano: { grass: [0x5e524c, 0x665852, 0x544842, 0x72645c], grassDark: 0x3e3432, soil: 0x3a3230, soilDark: 0x2c2624, strata: 0x4a3e3a, stone: [0x5a5452, 0x4e4846, 0x686260], root: 0xff7428 },
+  night: { grass: [0x4e8a7a, 0x568f80, 0x467e70, 0x64a494], grassDark: 0x386458, soil: 0x4e4458, soilDark: 0x403848, strata: 0x5a5066, stone: [0x6a7088, 0x5e647a, 0x767c94], root: 0x5ad8e0 },
 };
+
+/** Flower colours scattered over each biome's ground. */
+export const BIOME_FLOWERS: Record<SectionTheme, number[]> = {
+  entrance: [0xff6fa8, 0xffffff, 0xffd84d, 0xa98bff, 0xff7a4a],
+  mushroom: [0xb87cff, 0xff8a5c, 0xffffff],
+  blossom: [0xff8fc0, 0xffb6d6, 0xffffff, 0xff6fa8],
+  ruins: [0xffd84d, 0xffffff, 0xff7a4a],
+  autumn: [0xff7a2a, 0xe8384a, 0xffc040],
+  swamp: [0xd8e070, 0xffffff],
+  savanna: [0xff8a3a, 0xffd84d, 0xe8384a],
+  canopy: [0xff6fa8, 0xffd84d, 0x7ac8ff, 0xffffff],
+  desert: [0xff6fa8, 0xffd84d],
+  crystal: [0x7fe3ff, 0xc49cff, 0xffffff],
+  deep: [0xa98bff, 0xffffff, 0x7ac8ff],
+  frost: [0x9ad8ff, 0xffffff],
+  volcano: [0xff7428, 0xffc040],
+  night: [0x7ff6ff, 0xc49cff, 0xfff2a0],
+};
+
+/**
+ * A small biome prop standing on a surface (a 2D silhouette in the x/y plane at depth `z`): snow
+ * lumps, cacti, crystals, reeds, embers, glowing mushrooms... Returns false when the biome has
+ * nothing special, so the caller draws its usual grass tuft. `h` is a stable random in [0, 1).
+ */
+export function biomeProp(theme: SectionTheme, g: VoxelGrid, x: number, y: number, z: number, h: number): boolean {
+  const r = (n: number) => hash3(x, n, z, 31);
+  switch (theme) {
+    case 'frost':
+      if (h > 0.5) {
+        // Snow lump
+        g.set(x, y, z, 0xffffff, 0.1);
+        g.set(x + 1, y, z, 0xf0f6fc, 0.1);
+        if (r(1) > 0.5) g.set(x, y + 1, z, 0xffffff, 0.1);
+      } else {
+        // Ice spike
+        const n = 2 + Math.floor(r(2) * 3);
+        for (let i = 0; i < n; i++) g.set(x, y + i, z, mixc(0x9ad8f4, 0xeaf8ff, i / n));
+      }
+      return true;
+    case 'desert': {
+      if (h < 0.55) {
+        // Dry tuft
+        g.set(x, y, z, 0xb8a060, 0.4);
+        g.set(x + 1, y + 1, z, 0xc8b070, 0.7);
+        return true;
+      }
+      // Cactus with one arm
+      const n = 3 + Math.floor(r(3) * 3);
+      for (let i = 0; i < n; i++) g.set(x, y + i, z, jitter(i === n - 1 ? 0x6fb04e : 0x4f9640, x, i, z, 0.1));
+      const side = r(4) > 0.5 ? 1 : -1;
+      g.set(x + side, y + 1, z, 0x4f9640);
+      g.set(x + side, y + 2, z, 0x5aa048);
+      if (r(5) > 0.6) g.set(x, y + n, z, 0xff6fa8);
+      return true;
+    }
+    case 'crystal': {
+      const c = [0xb98cff, 0x7fe3ff, 0xff8de0][Math.floor(r(6) * 3)];
+      const n = 2 + Math.floor(r(7) * 4);
+      for (let i = 0; i < n; i++) g.set(x, y + i, z, mixc(c, 0xffffff, (i / n) * 0.6));
+      if (n > 3) g.set(x + 1, y, z, shade(c, 0.85));
+      return true;
+    }
+    case 'volcano':
+      if (h > 0.6) {
+        // Glowing ember
+        g.set(x, y, z, r(8) > 0.5 ? 0xff7428 : 0xffb040);
+      } else {
+        // Charred stump
+        g.set(x, y, z, 0x2a2220);
+        g.set(x, y + 1, z, 0x3a2e2a);
+        if (r(9) > 0.5) g.set(x, y + 2, z, 0xff6a20);
+      }
+      return true;
+    case 'swamp': {
+      // Reed with a cattail
+      const n = 3 + Math.floor(r(10) * 3);
+      for (let i = 0; i < n; i++) g.set(x, y + i, z, shade(0x7a8a3e, 0.9 + i * 0.04), 0.2 + i * 0.15);
+      g.set(x, y + n, z, 0x6a4628, 0.9);
+      g.set(x, y + n + 1, z, 0x7a5232, 1);
+      return true;
+    }
+    case 'blossom':
+      // Fallen petals, the odd one drifting up a stem
+      g.set(x, y, z, h > 0.5 ? 0xffb6d6 : 0xff8fc0, 0.3);
+      if (r(11) > 0.7) g.set(x + 1, y, z, 0xffd0e4, 0.3);
+      return true;
+    case 'autumn':
+      // Leaf pile
+      g.set(x, y, z, 0xe0702a, 0.2);
+      g.set(x + 1, y, z, 0xc8482a, 0.2);
+      if (r(12) > 0.5) g.set(x, y + 1, z, 0xf0a040, 0.3);
+      return true;
+    case 'savanna': {
+      // Tall dry grass
+      const n = 2 + Math.floor(r(13) * 3);
+      for (let i = 0; i < n; i++) g.set(x + (i === n - 1 && r(14) > 0.5 ? 1 : 0), y + i, z, shade(0xd8c070, 0.9 + i * 0.05), 0.3 + i * 0.2);
+      return true;
+    }
+    case 'night':
+      if (h > 0.55) {
+        // Glowing mushroom
+        g.set(x, y, z, 0xd8e8f0);
+        g.set(x - 1, y + 1, z, 0x5ae8f0);
+        g.set(x, y + 1, z, 0x9ff8ff);
+        g.set(x + 1, y + 1, z, 0x5ae8f0);
+        return true;
+      }
+      return false;
+    case 'mushroom':
+      if (h > 0.6) {
+        g.set(x, y, z, 0xf2e8d4);
+        g.set(x - 1, y + 1, z, 0xff5a4e);
+        g.set(x, y + 1, z, 0xfff6e8);
+        g.set(x + 1, y + 1, z, 0xff5a4e);
+        return true;
+      }
+      return false;
+    case 'ruins':
+      if (h > 0.7) {
+        // Broken column stub
+        for (let i = 0; i < 2 + Math.floor(r(15) * 2); i++) {
+          g.set(x, y + i, z, jitter(0xc2b8a2, x, i, z, 0.1));
+          g.set(x + 1, y + i, z, jitter(0xb3a993, x, i, z, 0.1));
+        }
+        return true;
+      }
+      return false;
+    default:
+      return false;
+  }
+}
+
+/** Foliage on logs and beams per biome (autumn leaves, blossom, snowy or ashen leaves...). */
+const BIOME_LEAVES: Partial<Record<SectionTheme, number[]>> = {
+  blossom: [0xffb6d6, 0xff8fc0, 0xffd0e4, 0xf8a0c8],
+  autumn: [0xe0702a, 0xf0a040, 0xc8482a, 0xd88a30],
+  savanna: [0xb8b048, 0xc8c058, 0xa8a040],
+  desert: [0x9ab060, 0xa8bc6c, 0x8aa050],
+  crystal: [0x9a7ae0, 0xb08cf0, 0x7fd0e8, 0x8a6ad0],
+  frost: [0xe8f0f6, 0xd0e0ea, 0x9ab8a8, 0xf4f8fc],
+  volcano: [0x5a3a2e, 0x6a4434, 0x4a3028],
+  night: [0x2e6a6a, 0x387878, 0x245858, 0x5ad8e0],
+  swamp: [0x6e8a3a, 0x5e7a34, 0x7e9a44],
+};
+
+export function leavesFor(theme: SectionTheme) {
+  return BIOME_LEAVES[theme] ?? LEAF;
+}
+
+/** Colour of whatever hangs under floating ground (roots by default; icicles, crystals, drips). */
+export function hangColor(theme: SectionTheme, t: GroundTint, k: number, len: number) {
+  switch (theme) {
+    case 'frost':
+      return mixc(0xeaf8ff, 0x9ad8f4, k / len);
+    case 'crystal':
+      return mixc(0xc49cff, 0x7fe3ff, k / len);
+    case 'volcano':
+      return k === len ? 0xffb040 : 0x3a2e2a;
+    case 'night':
+      return k === len ? 0x9ff8ff : shade(t.root, 0.6);
+    default:
+      return shade(t.root, 1 - k * 0.04);
+  }
+}
 
 export const LEAF = [0x5cbf48, 0x4fae42, 0x6ccb50, 0x45a04a, 0x78d458];
 export const LEAF_DEEP = [0x3f9a46, 0x358a40, 0x4aa84e, 0x2f7f3c];

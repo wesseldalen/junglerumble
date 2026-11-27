@@ -85,7 +85,8 @@ export function Banner() {
   const banner = useGame((s) => s.banner);
   if (!banner) return null;
   return (
-    <div className="banner" key={banner.id}>
+    <div className="banner" key={banner.id} style={banner.accent ? ({ '--biome': banner.accent } as React.CSSProperties) : undefined}>
+      <i className="banner-rule" />
       <h3>{banner.title}</h3>
       <p>{banner.subtitle}</p>
     </div>

@@ -20,6 +20,8 @@ export interface Banner {
   id: number;
   title: string;
   subtitle: string;
+  /** Colour of the zone's biome, for the banner's accent. */
+  accent?: string;
 }
 
 const EMPTY_HUD: HudState = {
@@ -48,7 +50,7 @@ interface GameStore {
   finishRun: (phase: 'gameover' | 'victory', result: RunResult) => void;
   setOverlay: (overlay: Overlay) => void;
   setHud: (hud: HudState) => void;
-  showBanner: (title: string, subtitle: string) => void;
+  showBanner: (title: string, subtitle: string, accent?: string) => void;
   triggerFlash: (kind: 'hurt') => void;
 }
 
@@ -77,6 +79,6 @@ export const useGame = create<GameStore>((set, get) => ({
   finishRun: (phase, result) => set({ phase, result, overlay: 'none' }),
   setOverlay: (overlay) => set({ overlay }),
   setHud: (hud) => set({ hud }),
-  showBanner: (title, subtitle) => set({ banner: { id: ++bannerId, title, subtitle } }),
+  showBanner: (title, subtitle, accent) => set({ banner: { id: ++bannerId, title, subtitle, accent } }),
   triggerFlash: (kind) => set({ flash: { id: ++flashId, kind } }),
 }));

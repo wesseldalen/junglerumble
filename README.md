@@ -34,13 +34,24 @@ npm run test:e2e -- http://localhost:5173 ./shots   # browser smoke test (uses i
 - **Obstacles:** almost every cell carries something. Long platforms get the ground obstacles, past
   where a jump onto them lands: spikes, thorns, stompable creatures, boars, swinging spiked balls,
   crate walls, crushers (wait for them to rise), dart-trap stones (jump the darts; they hold fire at
-  point blank) and spiked rollers (can't be stomped). Above the route: falling rocks and branches
+  point blank), spiked rollers (can't be stomped), pop-up floor spikes (they rattle, then stab up
+  on a timer), TNT (touch it and run), snapjaw plants in stone pots (wait for them to sink), spore
+  puffers (stomp them before they puff), hopping frogs, and barrel stacks rolling barrels back at
+  you along a whole platform (barrels smash before the landing area). Above the route: falling rocks and branches
   (keep moving), bees just above a full jump, birds that swoop from behind. Fish leap from the water
   in the wider gaps. Nothing sits overhead where you have to stand and wait.
   The simulation drops everything far behind (`GameSimulation.streamWorld`).
-  Difficulty ramps over the first 900 m (wider gaps, faster crushers and darts, rollers and boars);
-  every 250 m a new zone (name and palette) begins. Runs are seeded. A reflex-bot test proves six
+  Difficulty ramps over the first 650 m (wider gaps, faster crushers and darts, rollers and boars);
+  every 200 m a new biome begins (see **Biomes** below). Runs are seeded. A reflex-bot test proves six
   seeds can be run for 1.5 km, and another that every fork's mushroom lands you on the high route.
+- **Biomes:** 14 biomes cycle every 200 m (`ZONES` in `endless.ts`): Green Hollow, Mushroom
+  Glade, Blossom Grove, Old Ruins, Amber Woods, Murky Swamp, Golden Savanna, High Canopy,
+  Sunbaked Dunes, Crystal Hollow, Deep Thicket, Frost Peaks, Ember Ridge and Moonlit Jungle. Each
+  has its own ground palette and props (snow and icicles, cacti, crystals, reeds, lava cracks,
+  glowing mushrooms...), recolours the panorama's trees and sky, and brings its own water (lava at
+  Ember Ridge), light, weather particles and footstep particles (`src/render/world/biomes.ts`).
+  Around each border everything blends over ±16 m, and a gate stands at the border with the new
+  biome's emblem and the distance on its banner (`src/render/world/ZoneGates.tsx`).
 - **2D view:** an orthographic camera looks straight at the track and moves in whole pixels, so
   nothing shimmers (`src/render/camera/CameraRig.tsx`). The frame renders at ~520 rows and is
   scaled up with nearest-neighbour filtering.

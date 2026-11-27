@@ -143,7 +143,7 @@ export function Voxelize({ size = 0.06, children }: { size?: number; children: R
   // Convert a slice per frame (so a run starts without a hitch), then rescan now and then for new meshes.
   useLayoutEffect(() => void (pending.current = convert(ref.current, size, 8)), [size]);
   useFrame(() => {
-    if (pending.current || frame.current++ % 15 === 0) pending.current = convert(ref.current, size, 6);
+    if (pending.current || frame.current++ % 15 === 0) pending.current = convert(ref.current, size, 3);
   });
   return <group ref={ref}>{children}</group>;
 }

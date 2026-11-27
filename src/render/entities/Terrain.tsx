@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { PlatformDef } from '../../game/level/types';
 import { createRng } from '../../game/math';
-import { GROUND, blade, brickPaint, flower, fern, pebble, pickc, shroom, vine } from '../voxel/blocks';
+import { BIOME_FLOWERS, GROUND, biomeProp, blade, brickPaint, flower, fern, hangColor, pebble, pickc, shroom, vine } from '../voxel/blocks';
 import { useQueuedBuild } from '../voxel/buildQueue';
 import { voxelSwayMat } from '../voxel/materials';
 import { VoxelGrid, hash3, jitter, meshVoxels, mixc, noise3, shade } from '../voxel/VoxelGrid';
@@ -115,19 +115,23 @@ export function buildTerrain(def: PlatformDef, floating: boolean) {
       const x = wx(i);
       const h = hash3(x, 7, k, seed);
       const back = k < nz - 1;
+      // Biome props (snow, cacti, crystals, reeds...) along the front rows
+      if (!back && h > 0.9 && biomeProp(def.theme, g, i, 1, k, hash3(x, 8, k, seed))) continue;
       if (back) {
         if (h > 0.8) blade(g, i, 1, k, 1 + Math.floor(hash3(x, 5, k, seed) * 2), t.grass[0]);
       } else if (h > 0.95) blade(g, i, 1, k, 1, t.grass[0]);
     }
   const extras = Math.round(def.w * 0.5);
+  const flowers = BIOME_FLOWERS[def.theme];
+  const leafy = def.theme !== 'frost' && def.theme !== 'desert' && def.theme !== 'volcano';
   for (let n = 0; n < extras; n++) {
     const i = rng.int(1, Math.max(1, nx - 2));
     const k = rng.int(kMin, Math.max(kMin, nz - 2));
     const r = rng.next();
-    if (r < 0.12) flower(g, i, 1, k, rng.int(2, 3), pickc(rng, [0xff6fa8, 0xffffff, 0xffd84d, 0xa98bff, 0xff7a4a]));
+    if (r < 0.12) flower(g, i, 1, k, rng.int(2, 3), pickc(rng, flowers));
     else if (r < 0.2 || (def.theme === 'mushroom' && r < 0.3)) shroom(g, i, 1, k, rng.range(0.8, 1.6), pickc(rng, [0xff5a4e, 0xff8a5c, 0xb87cff, 0xffd84d]));
     else if (r < 0.75) pebble(g, rng, i, 1, k, rng.range(0.8, 1.6), t.stone, t.grassDark);
-    else if (r < 0.85) fern(g, rng, i, 1, k - 2, rng.range(3, 5));
+    else if (r < 0.85 && leafy) fern(g, rng, i, 1, k - 2, rng.range(3, 5));
     else {
       // A few pebbles near the front edge for texture
       const kk = nz - 1;
@@ -198,6 +202,7 @@ export function buildSlab(def: PlatformDef) {
   const wx = (i: number) => i + i0;
 
   const highlight = mixc(t.grass[3], 0xffffff, 0.1);
+  const veins = def.theme === 'volcano' || def.theme === 'crystal' || def.theme === 'night';
   const grass = (x: number, j: number) => {
     // Large soft patches of two greens, never per-block speckle.
     const n = noise3(x, j, 0, 7, seed);
@@ -221,6 +226,8 @@ export function buildSlab(def: PlatformDef) {
         const k = (d - drip) / Math.max(1, rows - drip);
         c = mixc(t.soil, t.soilDark, 0.25 + k * 0.6);
         if (hash3(x, j, 3, seed) > 0.95) c = mixc(t.stone[0], t.soil, 0.3);
+        // Glowing veins (lava cracks, crystal and moonlit roots)
+        if (veins && Math.abs(noise3(x * 0.5, j * 1.8, 0, 4, seed + 3) - 0.5) < 0.04) c = t.root;
       }
       // Round the bottom corners of the main body
       if (!end && d === rows - 1 && (i === 0 || i === nx - 1)) continue;
@@ -248,7 +255,7 @@ export function buildSlab(def: PlatformDef) {
     if (h > 0.94) {
       const len = 2 + Math.floor(hash3(x, 10, 0, seed) * 4);
       const vine = h > 0.985;
-      for (let k = 1; k <= len; k++) g.set(i + (k > 2 && hash3(x, k, 1) > 0.6 ? 1 : 0), bottom - k, 0, vine ? shade(t.grassDark, 1 + k * 0.03) : shade(t.root, 1 - k * 0.04), 0.2 + (k / len) * 0.6);
+      for (let k = 1; k <= len; k++) g.set(i + (k > 2 && hash3(x, k, 1) > 0.6 ? 1 : 0), bottom - k, 0, vine ? shade(t.grassDark, 1 + k * 0.03) : hangColor(def.theme, t, k, len), 0.2 + (k / len) * 0.6);
       if (vine) g.set(i - 1, bottom - len, 0, t.grass[2], 0.8);
     }
   }
@@ -257,9 +264,10 @@ export function buildSlab(def: PlatformDef) {
   for (let i = 0; i < nx; i++) {
     const x = wx(i);
     const h = hash3(x, 5, 0, seed);
+    if (h > 0.9 && h <= 0.985 && biomeProp(def.theme, g, i, 1, 0, hash3(x, 6, 0, seed))) continue;
     if (h > 0.985) {
       g.set(i, 1, 0, t.grassDark, 0.4);
-      g.set(i, 2, 0, pickc(createRng(x), [0xff8fb8, 0xfff2c0, 0xffd45a, 0xb9a0ff]), 0.7);
+      g.set(i, 2, 0, pickc(createRng(x), BIOME_FLOWERS[def.theme]), 0.7);
     } else if (h > 0.86) {
       g.set(i, 1, 0, h > 0.95 ? t.grass[3] : t.grass[0], 0.5);
       if (h > 0.97) g.set(i, 2, 0, t.grass[3], 0.8);

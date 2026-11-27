@@ -20,17 +20,32 @@ function bake(build: (b: GeoBatch) => void) {
   return b.build()!;
 }
 
+/**
+ * Geometry shared by every hazard with the same look, so it is baked (and voxelized, which is
+ * cached per geometry) once per variant instead of once per hazard. Building a fresh model for
+ * every hazard used to stall the frame whenever a new one streamed in.
+ */
+const sharedGeo = new Map<string, THREE.BufferGeometry>();
+function shared(key: string, build: (b: GeoBatch) => void) {
+  let g = sharedGeo.get(key);
+  if (!g) sharedGeo.set(key, (g = bake(build)));
+  return g;
+}
+/** A few looks per hazard type, picked by position. */
+const variant = (x: number) => Math.abs(Math.floor(x * 7.31)) % 3;
+
 function Baked({ geo, castShadow = true }: { geo: THREE.BufferGeometry; castShadow?: boolean }) {
   return <mesh geometry={geo} material={material} castShadow={castShadow} receiveShadow />;
 }
 
 /** Metal spikes on a mossy stone strip. */
 function Spikes({ h }: { h: HazardRuntime }) {
+  const w = h.def.w ?? 2;
+  const v = variant(h.def.x);
   const geo = useMemo(
     () =>
-      bake((b) => {
-        const rng = createRng(Math.floor(h.def.x * 41));
-        const w = h.def.w ?? 2;
+      shared(`spikes|${w.toFixed(2)}|${v}`, (b) => {
+        const rng = createRng(v * 41 + 1);
         stoneBlocks(b, rng, w, 0.22, 1.6, { rowH: [0.22, 0.22], cy: 0.11 });
         for (let i = 0; i < w * 2; i++) b.add(lumpy, trs(-w / 2 + rng.next() * w, 0.22, rng.range(-0.7, 0.8), 0, 0, 0, rng.range(0.1, 0.18), 0.06, 0.1), pick(rng, PAL.moss), 0, SMOOTH);
         const n = Math.max(2, Math.round(w / 0.36));
@@ -44,7 +59,7 @@ function Spikes({ h }: { h: HazardRuntime }) {
           }
         }
       }),
-    [h.def],
+    [w, v],
   );
   return (
     <group position={[h.def.x, h.def.y - 0.05, 0]}>
@@ -53,13 +68,58 @@ function Spikes({ h }: { h: HazardRuntime }) {
   );
 }
 
+/** Floor spikes hidden in a slotted stone strip: the tips peek out, then they stab up. */
+function PopSpikes({ h }: { h: HazardRuntime }) {
+  const spikes = useRef<THREE.Group>(null!);
+  const w = h.def.w ?? 1.2;
+  const n = Math.max(2, Math.round(w / 0.36));
+  const base = useMemo(
+    () =>
+      shared(`popbase|${w.toFixed(2)}`, (b) => {
+        const rng = createRng(7);
+        stoneBlocks(b, rng, w + 0.3, 0.16, 1.6, { rowH: [0.16, 0.16], cy: 0.08 });
+        // Dark slots the spikes come out of
+        for (let i = 0; i < n; i++) b.add(prims.box, trs(-w / 2 + (i + 0.5) * (w / n), 0.165, 0, 0, 0, 0, 0.16, 0.02, 1.2), '#6a1c18');
+      }),
+    [w, n],
+  );
+  const geo = useMemo(
+    () =>
+      shared(`popspikes|${w.toFixed(2)}`, (b) => {
+        for (const z of [-0.4, 0.35])
+          for (let i = 0; i < n; i++) {
+            const x = -w / 2 + (i + 0.5) * (w / n) + (z > 0 ? 0 : 0.08);
+            b.add(prims.cone, trs(x, 0.32, z, 0, 0, 0, 0.12, 0.64, 0.12), '#d8dce4', 0, SMOOTH);
+            b.add(prims.cylinder, trs(x, -0.05, z, 0, 0, 0, 0.07, 0.3, 0.07), PAL.metalDark, 0, SMOOTH);
+          }
+      }),
+    [w, n],
+  );
+  useFrame(({ clock }) => {
+    const g = spikes.current;
+    // Hidden below the strip; rattles while warning, then stabs up.
+    const shake = h.state === 'warn' ? Math.sin(clock.elapsedTime * 60) * 0.025 : 0;
+    g.position.set(shake, -0.62 + h.angle * 0.62, 0);
+    g.visible = h.angle > 0.01;
+  });
+  return (
+    <group position={[h.def.x, h.def.y - 0.02, 0]}>
+      <Baked geo={base} />
+      <group ref={spikes}>
+        <Baked geo={geo} />
+      </group>
+    </group>
+  );
+}
+
 /** Poisonous thorny vine curling out of the ground (the sheet's green spiral). */
 function ThornVine({ h }: { h: HazardRuntime }) {
   const pulse = useRef<THREE.Group>(null!);
+  const v = variant(h.def.x);
   const geo = useMemo(
     () =>
-      bake((b) => {
-        const rng = createRng(Math.floor(h.def.x * 43));
+      shared(`thorn|${v}`, (b) => {
+        const rng = createRng(v * 43 + 1);
         for (const [ox, scale, turn] of [[0, 1, 1], [-0.35, 0.7, -1], [0.38, 0.6, 1]] as const) {
           const pts: THREE.Vector3[] = [];
           for (let i = 0; i <= 24; i++) {
@@ -81,7 +141,7 @@ function ThornVine({ h }: { h: HazardRuntime }) {
         }
         for (let i = 0; i < 5; i++) b.add(prims.leaf, trs(rng.range(-0.3, 0.3), 0.02, rng.range(-0.3, 0.3), -0.4, rng.next() * 6, 0, 0.4), pick(rng, PAL.leaf), 0.4, SMOOTH);
       }),
-    [h.def],
+    [v],
   );
   useFrame(({ clock }) => {
     const s = 1 + Math.sin(clock.elapsedTime * 4 + h.def.x) * 0.25;
@@ -121,7 +181,8 @@ function FallShadow({ h, width }: { h: HazardRuntime; width: number }) {
 
 function Rock({ h }: { h: HazardRuntime }) {
   const g = useRef<THREE.Group>(null!);
-  const geo = useMemo(() => bake((b) => boulder(b, createRng(Math.floor(h.def.x)), 0, -ROCK_RADIUS * 0.45, 0, ROCK_RADIUS * 1.05, false)), [h.def]);
+  const v = variant(h.def.x);
+  const geo = useMemo(() => shared(`rock|${v}`, (b) => boulder(b, createRng(v + 1), 0, -ROCK_RADIUS * 0.45, 0, ROCK_RADIUS * 1.05, false)), [v]);
   useFrame(({ clock }) => {
     const shake = h.state === 'warning' ? h.warn * 0.12 : 0;
     g.current.position.set(h.x + Math.sin(clock.elapsedTime * 60) * shake, h.y, 0);
@@ -141,14 +202,15 @@ function Rock({ h }: { h: HazardRuntime }) {
 
 function FallingBranch({ h }: { h: HazardRuntime }) {
   const g = useRef<THREE.Group>(null!);
+  const v = variant(h.def.x);
   const geo = useMemo(
     () =>
-      bake((b) => {
-        const rng = createRng(Math.floor(h.def.x * 47));
+      shared(`branch|${v}`, (b) => {
+        const rng = createRng(v * 47 + 1);
         log(b, rng, 3.2, 0.26);
         for (let i = 0; i < 12; i++) b.add(prims.leaf, trs(rng.range(-1.6, 1.6), rng.range(0, 0.3), rng.range(-0.5, 0.5), rng.range(-0.5, 0.5), rng.next() * 6, 0, rng.range(0.5, 0.8)), pick(rng, PAL.leaf), 0.6, SMOOTH);
       }),
-    [h.def],
+    [v],
   );
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
@@ -173,7 +235,7 @@ function SpikedBall({ h }: { h: HazardRuntime }) {
   const L = h.def.length ?? 5;
   const geo = useMemo(
     () =>
-      bake((b) => {
+      shared(`ball|${L.toFixed(2)}`, (b) => {
         // Chain links
         for (let y = 0.2; y < L - 0.5; y += 0.22) b.add(prims.torus, trs(0, -y, 0, 0, (y * 7) % 2 > 1 ? Math.PI / 2 : 0, 0, 0.09, 0.12, 0.1), PAL.metalDark, 0, SMOOTH);
         // Ball with studs
@@ -192,7 +254,7 @@ function SpikedBall({ h }: { h: HazardRuntime }) {
   );
   const beamGeo = useMemo(
     () =>
-      bake((b) => {
+      shared('ballbeam', (b) => {
         const rng = createRng(4);
         b.add(roundBox, trs(0, 0.1, 0, 0, 0, 0, 0.5, 0.4, 2.4), pick(rng, PAL.wood), 0, SMOOTH);
         for (const z of [-0.9, 0.9]) b.add(prims.cylinder, trs(0, 4, z, 0, 0, 0, 0.18, 8, 0.18), pick(rng, PAL.wood), 0, SMOOTH);
@@ -217,10 +279,11 @@ function Crusher({ h }: { h: HazardRuntime }) {
   const g = useRef<THREE.Group>(null!);
   const eyeMat = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff3020'), toneMapped: false }), []);
   const w = h.def.w ?? 2.6;
+  const v = variant(h.def.x);
   const geo = useMemo(
     () =>
-      bake((b) => {
-        const rng = createRng(Math.floor(h.def.x));
+      shared(`crusher|${w.toFixed(2)}|${v}`, (b) => {
+        const rng = createRng(v + 1);
         const cols = 2;
         for (let r = 0; r < 2; r++) for (let c = 0; c < cols; c++) glyphBlock(b, rng, -w / 2 + (c + 0.5) * (w / cols), CRUSHER_HEIGHT * (0.25 + r * 0.5), w / cols, 2.2, r === 1 && c === 0);
         b.add(prims.box, trs(0, CRUSHER_HEIGHT * 0.32, 1.12, 0, 0, 0, w * 0.6, 0.18, 0.04), '#8a7458');
@@ -229,7 +292,7 @@ function Crusher({ h }: { h: HazardRuntime }) {
         for (const x of [-0.7, 0.7]) for (let y = CRUSHER_HEIGHT + 0.2; y < CRUSHER_HEIGHT + 14; y += 0.22) b.add(prims.torus, trs(x * w * 0.4, y, 0, 0, (y * 7) % 2 > 1 ? Math.PI / 2 : 0, 0, 0.08, 0.11, 0.09), PAL.metalDark, 0, SMOOTH);
         b.add(lumpy, trs(0, CRUSHER_HEIGHT + 0.05, 0, 0, 0, 0, w * 0.4, 0.12, 0.9), pick(rng, PAL.moss), 0, SMOOTH);
       }),
-    [h.def, w],
+    [w, v],
   );
   useFrame(({ clock }) => {
     g.current.position.set(h.x + Math.sin(clock.elapsedTime * 70) * h.warn * 0.07, h.y, 0);
@@ -249,7 +312,7 @@ function Crusher({ h }: { h: HazardRuntime }) {
 function DartTrap({ h }: { h: HazardRuntime }) {
   const eyeMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#40ffd0', toneMapped: false }), []);
   const darts = useRef<THREE.Group>(null!);
-  const geo = useMemo(() => bake((b) => glyphBlock(b, createRng(5), 0.05, 0.3, 1.4, 1.6)), []);
+  const geo = useMemo(() => shared('dart', (b) => glyphBlock(b, createRng(5), 0.05, 0.3, 1.4, 1.6)), []);
   useFrame(() => {
     const k = 0.3 + h.warn * 3;
     eyeMat.color.setRGB(0.25 * k, k, 0.8 * k);
@@ -295,7 +358,7 @@ function Barrels({ h }: { h: HazardRuntime }) {
   const pool = useRef<THREE.Group>(null!);
   const stack = useMemo(
     () =>
-      bake((b) => {
+      shared('barrelstack', (b) => {
         const rng = createRng(9);
         for (const [x, y] of [[0, 0.5], [0.9, 0.5], [0.45, 1.45]] as const) {
           const g = new GeoBatch();
@@ -341,7 +404,7 @@ function Tnt({ h }: { h: HazardRuntime }) {
   const isBarrel = h.def.variant === 'barrel';
   const geo = useMemo(
     () =>
-      bake((b) => {
+      shared(`tnt|${isBarrel}`, (b) => {
         const rng = createRng(12);
         if (isBarrel) {
           const bb = new GeoBatch();
@@ -401,6 +464,8 @@ const HazardView = memo(function HazardView({ h }: { h: HazardRuntime }) {
       return <Barrels h={h} />;
     case 'tnt':
       return <Tnt h={h} />;
+    case 'popspikes':
+      return <PopSpikes h={h} />;
   }
 });
 

@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
  */
 const jobs: (() => void)[] = [];
 
-export function runBuildQueue(budgetMs = 5) {
+export function runBuildQueue(budgetMs = 4) {
   const start = performance.now();
   // Always make progress, even if a single job is over budget.
   do {

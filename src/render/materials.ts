@@ -25,6 +25,15 @@ export const GRASS_COLORS: Record<SectionTheme, string> = {
   ruins: '#86b24a',
   deep: '#3f9a4c',
   canopy: '#86d84a',
+  blossom: '#8cc97a',
+  autumn: '#d9903e',
+  swamp: '#6e8a4a',
+  savanna: '#d6c060',
+  desert: '#e8cf94',
+  crystal: '#7fb8a8',
+  frost: '#eef3f8',
+  volcano: '#5e524c',
+  night: '#4e8a7a',
 };
 
 export const mats = {

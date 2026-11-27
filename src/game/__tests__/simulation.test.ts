@@ -364,6 +364,28 @@ describe('rules', () => {
     expect(walk.player.eliminatedBy).toBe('beetle');
   });
 
+  it('pop-up spikes are harmless while down and lethal once they stab up', () => {
+    const { sim, player, run } = makeSim(flatLevel((b) => b.hazard({ type: 'popspikes', x: 0, y: 0, w: 1.6, period: 3, phase: 0 })));
+    const spikes = sim.hazards[0];
+    run(1);
+    expect(spikes.state).toBe('down');
+    expect(player.isAlive).toBe(true);
+    run(0.8);
+    expect(spikes.state).toBe('warn');
+    expect(player.isAlive).toBe(true);
+    run(0.5);
+    expect(player.eliminatedBy).toBe('spikes');
+  });
+
+  it('a barrel stack holds its barrel while a runner is right in front of it', () => {
+    const { sim, run } = makeSim({
+      ...flatLevel((b) => b.hazard({ type: 'barrels', x: 3, y: 0, dir: -1, range: 10, variant: 'break', period: 1, phase: 0 })),
+      start: { x: 1, y: 1.2 },
+    });
+    run(2.5);
+    expect(sim.hazards[0].barrels.length).toBe(0);
+  });
+
   it('the bramble catches a player who stands still', () => {
     const { player, run } = makeSim(flatLevel(), true);
     run(14);

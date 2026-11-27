@@ -22,14 +22,33 @@ export interface LevelChunk {
   sections: SectionDef[];
 }
 
-export const ZONE_LENGTH = 250;
-const ZONES: { name: string; theme: SectionTheme }[] = [
+/** Every ZONE_LENGTH metres a new biome begins (name, palette, weather; purely cosmetic). */
+export const ZONE_LENGTH = 200;
+export const ZONES: { name: string; theme: SectionTheme }[] = [
   { name: 'Green Hollow', theme: 'entrance' },
   { name: 'Mushroom Glade', theme: 'mushroom' },
+  { name: 'Blossom Grove', theme: 'blossom' },
   { name: 'Old Ruins', theme: 'ruins' },
-  { name: 'Deep Thicket', theme: 'deep' },
+  { name: 'Amber Woods', theme: 'autumn' },
+  { name: 'Murky Swamp', theme: 'swamp' },
+  { name: 'Golden Savanna', theme: 'savanna' },
   { name: 'High Canopy', theme: 'canopy' },
+  { name: 'Sunbaked Dunes', theme: 'desert' },
+  { name: 'Crystal Hollow', theme: 'crystal' },
+  { name: 'Deep Thicket', theme: 'deep' },
+  { name: 'Frost Peaks', theme: 'frost' },
+  { name: 'Ember Ridge', theme: 'volcano' },
+  { name: 'Moonlit Jungle', theme: 'night' },
 ];
+
+/** Index of the zone (not wrapped) that covers world position `x`. */
+export function zoneIndexAt(x: number) {
+  return Math.max(0, Math.floor(x / ZONE_LENGTH));
+}
+
+export function zoneAt(index: number) {
+  return ZONES[index % ZONES.length];
+}
 
 /** Thickness of the thin floating platforms, logs and crumbling stones. */
 const SLAB = 0.45;
@@ -45,7 +64,7 @@ const CELL = 8;
 /** No obstacles before here, so a run always starts with a short calm stretch. */
 const SAFE_START = 40;
 /** Distance over which difficulty ramps from 0 to 1. */
-const RAMP = 900;
+const RAMP = 650;
 
 /** The high route of a fork runs this far above the low one (clear of jumps from below). */
 export const FORK_RISE = 5.8;
@@ -119,13 +138,13 @@ export class EndlessGenerator {
   /** Generates pieces until `x` is covered and returns the new chunk. */
   extendTo(x: number): LevelChunk {
     const b = this.builder();
-    b.setTheme(ZONES[this.zone % ZONES.length].theme);
+    b.setTheme(zoneAt(this.zone).theme);
     while (this.generatedTo < x) {
       // New zone? (name + palette change, purely cosmetic)
       const nextZoneStart = (this.zone + 1) * ZONE_LENGTH;
       if (this.generatedTo >= nextZoneStart) {
         this.zone++;
-        const z = ZONES[this.zone % ZONES.length];
+        const z = zoneAt(this.zone);
         b.section(z.name, z.theme, nextZoneStart, nextZoneStart + ZONE_LENGTH);
       }
       this.band(b, this.difficulty(this.generatedTo));
@@ -203,10 +222,15 @@ export class EndlessGenerator {
       switch (kind) {
         case 'long': {
           // Two cells long (three, further in) carrying ground obstacles past the landing area.
-          const span = d > 0.2 && i + 2 < cells && r.chance(0.5) ? 3 : 2;
+          const span = d > 0.1 && i + 2 < cells && r.chance(0.45 + d * 0.3) ? 3 : 2;
           right = cs + span * CELL - o2;
           b.block(left, right, top, SLAB, 'island');
-          if (!calm) {
+          if (!calm && !inFork && d > 0.2 && r.chance(0.15 + d * 0.15)) {
+            // A barrel stack at the far end keeps rolling barrels back at you: jump each one.
+            // They smash well short of the near end, so landing on the platform is safe.
+            b.hazard({ type: 'barrels', x: right - 1.6, y: top, dir: -1, range: right - left - 7.1, variant: 'break', period: r.range(3.1, 3.7) - d * 0.5, phase: r.next() });
+            if (r.chance(0.5 + d * 0.3)) this.overhead(b, d, left + 2.5, top);
+          } else if (!calm) {
             let wait = this.groundObstacle(b, d, right, left + 7.5, top, inFork, false);
             // The second one sits clear of where a jump over the first lands, and stays put.
             if (span === 3) wait = this.groundObstacle(b, d, right, left + 17.5, top, inFork, true) || wait;
@@ -225,7 +249,7 @@ export class EndlessGenerator {
           // Two crumbling stones: keep moving.
           for (const [l, rr] of [[0.7, 3.1], [4.9, 7.3]]) {
             const p = b.block(cs + l, cs + rr, top, CRUMBLE, 'stone');
-            p.behavior = { type: 'crumble', delay: 0.6 - d * 0.15, respawn: 4 };
+            p.behavior = { type: 'crumble', delay: 0.6 - d * 0.2, respawn: 4 };
           }
           right = cs + 7.3;
           // A bee above, for anyone who hops too high between them.
@@ -280,7 +304,7 @@ export class EndlessGenerator {
       const gapL = this.prevRight;
       if (forkStart && gapL !== null) {
         this.fork(b, d, (gapL + left) / 2, top, cs + this.forkLeft * CELL);
-      } else if (gapL !== null && plainGap && !calm && left - gapL > 1.8 && r.chance(0.45 + d * 0.4)) {
+      } else if (gapL !== null && plainGap && !calm && left - gapL > 1.8 && r.chance(0.55 + d * 0.4)) {
         this.fish(b, (gapL + left) / 2, Math.min(this.prevTop, top));
       }
       if (inFork) this.forkLeft = Math.max(0, this.forkLeft - (kind === 'long' ? (right - cs > 2 * CELL ? 3 : 2) : 1));
@@ -317,7 +341,7 @@ export class EndlessGenerator {
       } else {
         b.block(at, x1, hi, LOG, 'branch');
         // Birds up here swoop from behind: keep moving.
-        if (!first && d > 0.1 && r.chance(0.35 + d * 0.2)) b.enemy({ type: 'bird', x: (at + x1) / 2, y: hi + 6, ampX: 2 });
+        if (!first && d > 0.1 && r.chance(0.4 + d * 0.3)) b.enemy({ type: 'bird', x: (at + x1) / 2, y: hi + 6, ampX: 2 });
       }
       at = x1 + r.range(1.6, 2.4 + d * 0.9);
       first = false;
@@ -327,7 +351,8 @@ export class EndlessGenerator {
   /** Overhead obstacles for a plain single-cell platform (see `groundObstacle` for why not ground ones). */
   private decorate(b: LevelBuilder, d: number, left: number, right: number, top: number) {
     if (right - left < 4.5) return;
-    if (this.rng.chance(0.75 + d * 0.25)) this.overhead(b, d, (left + right) / 2, top);
+    const r = this.rng;
+    if (r.chance(0.75 + d * 0.25)) this.overhead(b, d, (left + right) / 2, top);
   }
 
   /**
@@ -345,7 +370,10 @@ export class EndlessGenerator {
       ['crates', 0.08],
       ['crusher', !inFork && d > 0.15 ? 0.16 : 0],
       ['darts', d > 0.1 && !still ? 0.14 : 0],
-      ['roller', d > 0.35 && !still ? 0.12 : 0],
+      ['roller', d > 0.25 && !still ? 0.12 : 0],
+      ['popspikes', d > 0.05 ? 0.14 + d * 0.06 : 0],
+      ['tnt', d > 0.15 ? 0.08 : 0],
+      ['snapjaw', !inFork && d > 0.2 && !still ? 0.09 : 0],
     ];
     let k = r.next() * pool.reduce((s, [, v]) => s + v, 0);
     let kind = 'spikes';
@@ -363,9 +391,11 @@ export class EndlessGenerator {
       case 'thornbush':
         b.hazard({ type: 'thornbush', x: at, y: top });
         break;
-      case 'enemy':
-        this.groundEnemy(b, d, at - 1.5, Math.min(right - 3, at + 3), top);
-        break;
+      case 'enemy': {
+        // Spore puffers and hopping frogs are ones you wait for (the cloud to clear, the frog to land).
+        const type = this.groundEnemy(b, d, at - 1.5, Math.min(right - 3, at + 3), top, still);
+        return type === 'sporecap' || type === 'frog';
+      }
       case 'ball':
         if (inFork) b.hazard({ type: 'spikes', x: at, y: top, w: 1.2 });
         else this.swingBall(b, at, top);
@@ -376,19 +406,32 @@ export class EndlessGenerator {
         break;
       case 'crusher':
         // A stone block that slams down: wait for it to rise, then run under.
-        b.hazard({ type: 'crusher', x: at, y: top + 4.2, groundY: top, w: 2.4, period: r.range(3.8, 4.6) - d * 0.4, phase: r.next() });
+        b.hazard({ type: 'crusher', x: at, y: top + 4.2, groundY: top, w: 2.4, period: r.range(3.8, 4.6) - d * 0.6, phase: r.next() });
+        return true;
+      case 'popspikes':
+        // Floor spikes that shoot up on a timer: jump them, or run across while they're down.
+        b.hazard({ type: 'popspikes', x: at, y: top, w: d > 0.4 && r.chance(0.35) ? 2.2 : r.chance(0.5) ? 1.2 : 1.6, period: r.range(2.2, 3) - d * 0.4, phase: r.next() });
+        break;
+      case 'tnt':
+        // TNT before a crate wall: jump it cleanly, or touch it and run for it.
+        b.hazard({ type: 'tnt', x: at, y: top, variant: r.chance(0.5) ? 'crate' : 'barrel' });
+        if (r.chance(0.5)) b.crates(at + 2.2, top, 1);
+        break;
+      case 'snapjaw':
+        // A snapping plant in a stone pot: wait for it to sink, then hop over the pot.
+        b.snapjaw(at, top);
         return true;
       case 'darts': {
         // A carved stone spitting darts back along the platform: jump them, then hop over the
         // stone itself.
         const x = at + 2.5;
         b.block(x - 0.75, x + 0.75, top + 1.4, 1.4, 'none', { type: 'static' }, { d: 1.6 });
-        b.hazard({ type: 'darttrap', x, y: top + 0.45, range: 4.5, period: r.range(1.8, 2.6) - d * 0.4, phase: r.next() });
+        b.hazard({ type: 'darttrap', x, y: top + 0.45, range: 4.5, period: r.range(1.8, 2.6) - d * 0.55, phase: r.next() });
         break;
       }
       case 'roller':
         // A spiked ball rolling back and forth: it can't be stomped, jump it as it comes at you.
-        b.enemy({ type: 'roller', x: at, y: top, minX: at - 1.5, maxX: Math.min(right - 2.5, at + 4.5), speed: 2 + d * 0.6 });
+        b.enemy({ type: 'roller', x: at, y: top, minX: at - 1.5, maxX: Math.min(right - 2.5, at + 4.5), speed: 2 + d * 0.9 });
         // You hang back until it rolls towards you.
         return true;
     }
@@ -401,7 +444,7 @@ export class EndlessGenerator {
     // Right after a bounce or swing you come in high: nothing up there.
     if (this.afterFling) return;
     const k = r.next();
-    if (k < 0.3) b.hazard({ type: 'rock', x, y: top + 7, groundY: top, trigger: 4 + d });
+    if (k < 0.3) b.hazard({ type: 'rock', x, y: top + 7, groundY: top, trigger: 4 + d * 1.5 });
     else if (k < 0.45) b.hazard({ type: 'branch', x, y: top + 7.5, groundY: top, trigger: 4 + d });
     else this.flyer(b, d, x, top);
   }
@@ -429,15 +472,24 @@ export class EndlessGenerator {
   }
 
   /** A ground creature patrolling minX..maxX. */
-  private groundEnemy(b: LevelBuilder, d: number, minX: number, maxX: number, top: number) {
+  private groundEnemy(b: LevelBuilder, d: number, minX: number, maxX: number, top: number, still: boolean) {
     const r = this.rng;
     // Only creatures you can stomp (or bounce on): on thin platforms there is no room to dodge
     // something that can't be beaten.
     const pool: EnemyDef['type'][] = ['snail', 'caterpillar', 'beetle'];
-    if (d > 0.3) pool.push('boar', 'boar');
+    if (d > 0.2) pool.push('boar', 'boar');
+    // Spore puffers: stomp them before they puff, never into the cloud.
+    if (d > 0.15 && !still) pool.push('sporecap');
+    // Frogs hop back and forth: stomp one as it lands, or slip past while it sits.
+    if (d > 0.2 && !still) pool.push('frog');
     const type = pool[Math.floor(r.next() * pool.length)];
     const x = (minX + maxX) / 2;
-    const speed = (type === 'beetle' ? 2 : type === 'snail' ? 0.8 : 1.2) * (1 + d * 0.4);
+    if (type === 'frog') {
+      b.enemy({ type, x: x - 1.4, y: top, x2: x + 1.4, y2: top, period: r.range(1.8, 2.4) - d * 0.3 });
+      return type;
+    }
+    const speed = (type === 'beetle' ? 2 : type === 'snail' ? 0.8 : 1.2) * (1 + d * 0.6);
     b.enemy({ type, x, y: top, minX, maxX, speed });
+    return type;
   }
 }

@@ -41,7 +41,29 @@ export function createAutopilot(waits: Wait[]) {
       const clear = h.state === 'up' ? upWait - h.timer : h.state === 'rise' && h.y > feet + 1.6 ? (h.def.y - h.y) / 3 + upWait : 0;
       return clear < 0.65;
     });
-    const waiting = (pending.length > 0 && x >= pending[0].atX && p.isGrounded) || (crusherWait && p.isGrounded);
+    // Snapjaws: hold back until the plant has sunk into its pot, then hop over.
+    const snapWait = sim.enemies.some((e) => {
+      if (e.def.type !== 'snapjaw' || !e.alive) return false;
+      const dx = e.def.x - x;
+      if (dx < 1.2 || dx > 3.4 || Math.abs(e.def.y - 1 - feet) > 0.5) return false;
+      return e.state === 'rise' || e.state === 'snap' || (e.state === 'hidden' && e.timer > 0.9) || (e.state === 'retract' && e.t > 0.2) || e.state === 'dormant';
+    });
+    // Spore puffers: wait for the cloud to clear, then go (stomping or hopping it) before the next puff.
+    const sporeWait = sim.enemies.some((e) => {
+      if (e.def.type !== 'sporecap' || !e.alive) return false;
+      const dx = e.x - x;
+      if (dx < 0.8 || dx > 4.5 || Math.abs(e.y - feet) > 0.6) return false;
+      return e.state === 'charge' || e.state === 'puff' || (e.state === 'cooldown' && e.timer < 0.5);
+    });
+    // Frogs: never jump while one is in the air (or about to hop) close ahead; go once it sits.
+    const frogWait = sim.enemies.some((e) => {
+      if (e.def.type !== 'frog' || !e.alive) return false;
+      const dx = Math.min(e.x, e.def.x, e.def.x2 ?? e.def.x) - x;
+      // Right next to it: stomp it now rather than let it land on us.
+      if (dx < 2 || dx > 4.4 || Math.abs(e.def.y - feet) > 0.6) return false;
+      return e.state === 'hop' || e.timer > (e.def.period ?? 2) - 0.75 - 0.55;
+    });
+    const waiting = (pending.length > 0 && x >= pending[0].atX && p.isGrounded) || ((crusherWait || snapWait || sporeWait || frogWait) && p.isGrounded);
 
     const supportAt = (ax: number) =>
       sim.platforms.some((pl) => {
@@ -56,13 +78,15 @@ export function createAutopilot(waits: Wait[]) {
       const left = pl.x - pl.def.w / 2;
       return top > feet + 0.4 && top < feet + 6 && left > x && left - x < 1.1 && pl.y - pl.def.h / 2 < feet + 1;
     });
+    let barrelHop = false;
     const hazardAhead = sim.hazards.some((h) => {
-      if (h.def.type === 'spikes') {
+      // Pop-up spikes are jumped like plain ones, up or not.
+      if (h.def.type === 'spikes' || h.def.type === 'popspikes') {
         const l = h.def.x - (h.def.w ?? 2) / 2;
         return Math.abs(h.def.y - feet) < 0.5 && l - x > 0 && l - x < 1.3;
       }
       if (h.def.type === 'thornbush') return Math.abs(h.def.y - feet) < 0.6 && h.def.x - x > 0.8 && h.def.x - x < 2.0;
-      if (h.def.type === 'barrels') return h.barrels.some((bb) => bb.x - x > 0.4 && bb.x - x < 2.6 && Math.abs(bb.y - p.position.y) < 1.2);
+      if (h.def.type === 'barrels') return (barrelHop = h.barrels.some((bb) => bb.x - x > 0.4 && bb.x - x < 2.6 && Math.abs(bb.y - p.position.y) < 1.2));
       if (h.def.type === 'darttrap') {
         // Only dodge darts that will actually reach us before running out of range.
         // (We keep running into it, so count our own travel until the dart runs out.)
@@ -139,6 +163,8 @@ export function createAutopilot(waits: Wait[]) {
         .sort((a, b) => a.x - b.x)[0];
       const rise = target ? target.y + target.def.h / 2 - feet : 0;
       holdLimit = target && target.def.w < 2.5 && rise < 1.5 && target.x - target.def.w / 2 - x < 3.5 ? 0.16 : 0.6;
+      // A rolling barrel only needs a hop (a full jump can overshoot the platform's end).
+      if (barrelHop && !edge) holdLimit = 0.2;
     }
     // Keep jump held for full-height jumps and held bounces; release briefly to re-press.
     if (releaseFrames > 0) {

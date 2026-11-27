@@ -179,7 +179,7 @@ export class GameSimulation {
       tail = Math.min(tail, p.position.x);
     }
     if (!Number.isFinite(lead)) return;
-    if (gen.generatedTo < lead + GENERATE_AHEAD) this.addChunk(gen.extendTo(lead + GENERATE_AHEAD + 30));
+    if (gen.generatedTo < lead + GENERATE_AHEAD) this.addChunk(gen.extendTo(lead + GENERATE_AHEAD + 16));
     const cut = tail - KEEP_BEHIND;
     const old = (x: number, w = 0) => x + w / 2 < cut;
     if (this.platforms.length && old(this.platforms[0].def.x, this.platforms[0].def.w)) {

@@ -1,4 +1,4 @@
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { audio } from '../audio/AudioEngine';
 import { PLAYER } from '../game/config';
@@ -20,6 +20,8 @@ import { PlatformViews } from './entities/PlatformViews';
 import { CharacterModel } from './characters/CharacterModel';
 import { Voxelize } from './voxel/voxelize';
 import type { CharacterPose } from './characters/types';
+import { BIOMES } from './world/biomes';
+import { ZoneGates } from './world/ZoneGates';
 
 /** Advances the simulation once per rendered frame (paused while the game is paused). */
 function SimulationRunner({ sim }: { sim: GameSimulation }) {
@@ -120,7 +122,7 @@ function useEventFeedback(sim: GameSimulation) {
         case 'step': {
           const p = local();
           const theme = p ? sim.level.sections[p.sectionIndex].theme : 'entrance';
-          fx.emit(theme === 'ruins' ? 'dust' : 'leaf', e.x, e.y, 0, e.sprint ? 2 : 1, { speedMul: 0.5 });
+          fx.emit(BIOMES[theme].step, e.x, e.y, 0, e.sprint ? 2 : 1, { speedMul: 0.5 });
           audio.play('step', e.sprint ? 1 : 0.6);
           break;
         }
@@ -167,8 +169,19 @@ function useEventFeedback(sim: GameSimulation) {
           cameraShake.add(0.3 * proximity(e.x, 14));
           break;
         case 'hazardWarn':
-          if (near(e.x, 16)) audio.play(e.kind === 'branch' ? 'creak' : 'rumble');
+          if (near(e.x, 16)) audio.play(e.kind === 'branch' || e.kind === 'popspikes' ? 'creak' : 'rumble', e.kind === 'popspikes' ? 0.5 : 1);
           if (e.kind === 'rock' || e.kind === 'branch') cameraShake.add(0.08);
+          break;
+        case 'fuse':
+          if (near(e.x, 16)) audio.play('alert');
+          fx.emit('sparkle', e.x, e.y, 0, 8, { speedMul: 0.6 });
+          break;
+        case 'explosion':
+          if (near(e.x, 22)) audio.play('slam');
+          fx.emit('sparkle', e.x, e.y, 0, 30, { speedMul: 2 });
+          fx.emit('debris', e.x, e.y, 0, 24, { speedMul: 1.4 });
+          fx.emit('dust', e.x, e.y, 0, 18, { speedMul: 1.6 });
+          cameraShake.add(0.6 * proximity(e.x, 14));
           break;
         case 'slam':
           if (near(e.x, 18)) audio.play('slam');
@@ -193,14 +206,18 @@ function useEventFeedback(sim: GameSimulation) {
           const sec = sim.level.sections[e.index];
           audio.play('section');
           audio.setIntensity(Math.min(4, e.index));
-          game().showBanner(sec.name, `Zone ${e.index + 1}`);
+          // A burst of the new biome's weather marks the border.
+          const p = local();
+          const look = BIOMES[sec.theme];
+          if (p && look.weather) fx.emit(look.weather, p.position.x, p.position.y + 1, 0, 24, { speedMul: 2 });
+          game().showBanner(sec.name, `Zone ${e.index + 1} · ${Math.round(sec.startX)} m`, look.accent);
           break;
         }
       }
     };
     const off = sim.on(handle);
     audio.setIntensity(0);
-    game().showBanner(sim.level.sections[0].name, 'How far can you go?');
+    game().showBanner(sim.level.sections[0].name, 'How far can you go?', BIOMES[sim.level.sections[0].theme].accent);
     return () => {
       off();
       timers.forEach((t) => window.clearTimeout(t));
@@ -226,6 +243,28 @@ function HudBridge({ sim }: { sim: GameSimulation }) {
       chaseGap: gap,
       sectionIndex: p.sectionIndex,
     });
+  });
+  return null;
+}
+
+/**
+ * Compiles shaders for newly streamed-in pieces before they scroll into view. three.js only
+ * compiles a material when an object using it is first drawn, which used to cause a hitch the
+ * first time a new kind of enemy or hazard appeared on screen.
+ */
+function ShaderPrewarm({ sim }: { sim: GameSimulation }) {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  const seen = useRef(-1);
+  const wait = useRef(0);
+  useFrame(() => {
+    if (sim.worldVersion === seen.current) return;
+    // Give the voxelizer a few frames to swap in block materials first.
+    if (++wait.current < 20) return;
+    wait.current = 0;
+    seen.current = sim.worldVersion;
+    void gl.compileAsync(scene, camera).catch(() => {});
   });
   return null;
 }
@@ -285,6 +324,8 @@ export function GameScene() {
     <>
       <SimulationRunner sim={sim} />
       <HudBridge sim={sim} />
+      <ShaderPrewarm sim={sim} />
+      <ZoneGates />
       <PlatformViews sim={sim} />
       {/* Enemies, hazards and props are modelled smooth, then rebuilt from blocks. */}
       {/* Creatures get chunky blocks (strongly pixelated); hazards a little finer. */}

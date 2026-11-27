@@ -10,6 +10,9 @@ const CRUSHER_RISE_SPEED = 3;
 const DART_SPEED = 10;
 
 export const CRUSHER_HEIGHT = 2.2;
+/** Pop-up spikes: warning (tips peek out), then extended, at the end of each period. */
+export const POPSPIKE_WARN = 0.55;
+export const POPSPIKE_UP = 0.9;
 export const ROCK_RADIUS = 0.75;
 
 export function createHazardRuntime(def: HazardDef): HazardRuntime {
@@ -30,7 +33,7 @@ export function createHazardRuntime(def: HazardDef): HazardRuntime {
     h.state = 'up';
     h.timer = (def.phase ?? 0) * (def.period ?? 3.4);
   }
-  if (def.type === 'darttrap' || def.type === 'barrels') h.timer = (def.phase ?? 0) * (def.period ?? 2);
+  if (def.type === 'darttrap' || def.type === 'barrels' || def.type === 'popspikes') h.timer = (def.phase ?? 0) * (def.period ?? 2);
   if (def.type === 'tnt') h.state = 'idle';
   return h;
 }
@@ -75,6 +78,9 @@ export function updateHazards(sim: GameSimulation, dt: number) {
         break;
       case 'tnt':
         updateTnt(sim, h, dt);
+        break;
+      case 'popspikes':
+        updatePopSpikes(sim, h);
         break;
     }
   }
@@ -206,6 +212,13 @@ function updateBarrels(sim: GameSimulation, h: HazardRuntime, dt: number) {
   const dir = d.dir ?? -1;
   const period = d.period ?? 3;
   const range = d.range ?? 10;
+  // Never drop a barrel right in front of (or onto) someone close to the stack: hold it until
+  // they've moved on.
+  const crowded = [...sim.players.values()].some((p) => {
+    const dx = (p.position.x - d.x) * dir;
+    return p.isAlive && dx > -2.6 && dx < 4.5 && Math.abs(p.position.y - d.y - 1) < 2;
+  });
+  if (h.timer >= period && crowded) h.timer = period - 0.6;
   if (h.timer >= period) {
     h.timer -= period;
     h.barrels.push({ x: d.x, y: d.y + BARREL_RADIUS, vy: 0, rot: 0, travelled: 0 });
@@ -216,15 +229,39 @@ function updateBarrels(sim: GameSimulation, h: HazardRuntime, dt: number) {
     b.x += dir * step;
     b.rot -= (dir * step) / BARREL_RADIUS;
     b.travelled += step;
+    // 'break' barrels smash at the end of their run instead of rolling off it.
+    if (b.travelled > range && d.variant === 'break') {
+      b.y = -999;
+      continue;
+    }
     if (b.travelled > range) {
       b.vy += 28 * dt;
       b.y -= b.vy * dt;
     }
   }
+  if (h.barrels.length && h.barrels[0].y === -999) {
+    const b = h.barrels.shift()!;
+    sim.emit({ type: 'shatter', x: b.x + dir * -0.2, y: d.y + BARREL_RADIUS, kind: 'crate' });
+  }
   if (h.barrels.length && h.barrels[0].y < sim.level.killY - 4) {
     sim.emit({ type: 'splash', x: h.barrels[0].x, y: sim.level.waterY });
     h.barrels.shift();
   }
+}
+
+/** Pop-up spikes: hidden most of the period, then a short warning and a stab. */
+function updatePopSpikes(sim: GameSimulation, h: HazardRuntime) {
+  const period = h.def.period ?? 2.8;
+  const c = h.timer % period;
+  const upAt = period - POPSPIKE_UP;
+  const warnAt = upAt - POPSPIKE_WARN;
+  const prev = h.state;
+  h.state = c >= upAt ? 'up' : c >= warnAt ? 'warn' : 'down';
+  h.warn = h.state === 'warn' ? (c - warnAt) / POPSPIKE_WARN : h.state === 'up' ? 1 : 0;
+  // Extension 0..1 for the renderer: snaps up fast, sinks slowly.
+  h.angle = h.state === 'up' ? Math.min(1, (c - upAt) / 0.06) * Math.min(1, (period - c) / 0.15) : h.state === 'warn' ? 0.18 * h.warn : 0;
+  if (h.state === 'warn' && prev === 'down') sim.emit({ type: 'hazardWarn', x: h.def.x, y: h.def.y, kind: 'popspikes' });
+  if (h.state === 'up' && prev !== 'up') sim.emit({ type: 'dart', x: h.def.x, y: h.def.y });
 }
 
 export const TNT_FUSE = 1.1;
@@ -306,6 +343,9 @@ export function hazardHitboxes(h: HazardRuntime): HazardHit | null {
     case 'tnt':
       if (h.state !== 'boom') return null;
       return { boxes: [], circles: [{ x: d.x, y: d.y + 0.5, r: TNT_BLAST }], cause: 'tnt' };
+    case 'popspikes':
+      if (h.state !== 'up' || h.angle < 0.4) return null;
+      return { boxes: [{ x: d.x, y: d.y + 0.3, hw: (d.w ?? 1.2) / 2 - 0.1, hh: 0.3 }], circles: [], cause: 'spikes' };
     case 'darttrap':
       if (!h.darts.length) return null;
       return {

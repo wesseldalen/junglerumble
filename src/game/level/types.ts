@@ -3,7 +3,21 @@
  * lives in the simulation systems, and all visuals in the render layer.
  */
 
-export type SectionTheme = 'entrance' | 'mushroom' | 'ruins' | 'deep' | 'canopy';
+export type SectionTheme =
+  | 'entrance'
+  | 'mushroom'
+  | 'blossom'
+  | 'ruins'
+  | 'autumn'
+  | 'swamp'
+  | 'savanna'
+  | 'canopy'
+  | 'desert'
+  | 'crystal'
+  | 'deep'
+  | 'frost'
+  | 'volcano'
+  | 'night';
 
 /** Visual material of a platform. Independent from its behaviour. */
 export type PlatformLook =
@@ -86,7 +100,9 @@ export type HazardType =
   /** Spawns barrels that roll along a surface and off its end. */
   | 'barrels'
   /** Lit by touch, explodes after a short fuse, smashing crates nearby. */
-  | 'tnt';
+  | 'tnt'
+  /** Floor spikes that shoot up on a timer (tips peek out just before). */
+  | 'popspikes';
 
 export interface HazardDef {
   id: string;

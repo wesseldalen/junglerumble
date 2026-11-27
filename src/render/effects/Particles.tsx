@@ -3,7 +3,23 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { getGlowTexture } from '../textures';
 
-export type ParticleKind = 'dust' | 'leaf' | 'sparkle' | 'spore' | 'splash' | 'debris' | 'thorn';
+export type ParticleKind =
+  | 'dust'
+  | 'leaf'
+  | 'sparkle'
+  | 'spore'
+  | 'splash'
+  | 'debris'
+  | 'thorn'
+  // Biome weather and footsteps
+  | 'snow'
+  | 'petal'
+  | 'autumn'
+  | 'ember'
+  | 'firefly'
+  | 'sand'
+  | 'mote'
+  | 'splashlet';
 
 interface Spec {
   colors: string[];
@@ -14,19 +30,30 @@ interface Spec {
   drag: number;
   up: number;
   additive: boolean;
+  /** Side-to-side flutter (falling leaves, petals, snow). */
+  flutter?: number;
 }
 
 const SPECS: Record<ParticleKind, Spec> = {
   dust: { colors: ['#d8c8a8', '#bfae8c', '#e8dcc0'], size: [0.25, 0.5], life: [0.35, 0.7], speed: [1, 3.5], gravity: -1, drag: 3, up: 0.6, additive: false },
-  leaf: { colors: ['#5fc443', '#78d050', '#4caf3a', '#9ae070'], size: [0.14, 0.24], life: [0.6, 1.2], speed: [1.5, 3.5], gravity: 4, drag: 2.5, up: 3, additive: false },
+  leaf: { colors: ['#5fc443', '#78d050', '#4caf3a', '#9ae070'], size: [0.14, 0.24], life: [0.6, 1.2], speed: [1.5, 3.5], gravity: 4, drag: 2.5, up: 3, additive: false, flutter: 6 },
   sparkle: { colors: ['#fff6a0', '#ffd24a', '#ffffff'], size: [0.15, 0.35], life: [0.35, 0.8], speed: [2, 6], gravity: 2, drag: 3, up: 1, additive: true },
   spore: { colors: ['#b6ff5a', '#8aff4a', '#d8ff9a'], size: [0.25, 0.45], life: [0.6, 1.2], speed: [1, 3], gravity: -0.8, drag: 1.5, up: 1.5, additive: true },
   splash: { colors: ['#bff4ff', '#8ad8e8', '#ffffff'], size: [0.18, 0.35], life: [0.4, 0.8], speed: [3, 7], gravity: 18, drag: 0.5, up: 7, additive: false },
   debris: { colors: ['#8a8474', '#6a665a', '#a49c86'], size: [0.15, 0.32], life: [0.5, 1.0], speed: [3, 7], gravity: 22, drag: 0.5, up: 5, additive: false },
   thorn: { colors: ['#4a2466', '#7a3a9a', '#2b1238'], size: [0.2, 0.4], life: [0.5, 1], speed: [2, 6], gravity: 10, drag: 1, up: 3, additive: false },
+  snow: { colors: ['#ffffff', '#f0f6ff', '#e0ecf8'], size: [0.22, 0.38], life: [4, 6], speed: [0.2, 0.8], gravity: 1.4, drag: 1.6, up: 0, additive: false, flutter: 3 },
+  petal: { colors: ['#ffb6d6', '#ff8fc0', '#ffd0e4', '#ffffff'], size: [0.24, 0.36], life: [3, 5], speed: [0.6, 1.6], gravity: 1.2, drag: 1.4, up: 0.5, additive: false, flutter: 5 },
+  autumn: { colors: ['#e0702a', '#c8482a', '#f0a040', '#d89030'], size: [0.26, 0.4], life: [3, 5], speed: [0.6, 1.8], gravity: 1.6, drag: 1.4, up: 0.5, additive: false, flutter: 6 },
+  ember: { colors: ['#ff8a3a', '#ffb040', '#ff5a1a'], size: [0.2, 0.34], life: [2, 3.5], speed: [0.3, 1], gravity: -1.2, drag: 1.2, up: 0.5, additive: true, flutter: 2 },
+  firefly: { colors: ['#e8ff8a', '#fff2a0', '#9ff8ff'], size: [0.3, 0.5], life: [3, 5], speed: [0.2, 0.6], gravity: 0, drag: 0.6, up: 0.2, additive: true, flutter: 2 },
+  sand: { colors: ['#e8cf94', '#dcc286', '#f4e0ac'], size: [0.16, 0.26], life: [2, 3], speed: [2.5, 4.5], gravity: 0.6, drag: 0.4, up: 0.4, additive: false },
+  mote: { colors: ['#c49cff', '#7fe3ff', '#ffffff'], size: [0.26, 0.42], life: [2, 3.5], speed: [0.2, 0.7], gravity: -0.4, drag: 1, up: 0.3, additive: true },
+  splashlet: { colors: ['#8ea86a', '#a8bc84', '#6e8a4a'], size: [0.12, 0.22], life: [0.3, 0.6], speed: [1, 2.5], gravity: 12, drag: 1, up: 3, additive: false },
 };
 
 const MAX = 900;
+const UPLOADED = ['position', 'color', 'size', 'alpha', 'additive'];
 
 class ParticlePool {
   readonly pos = new Float32Array(MAX * 3);
@@ -41,6 +68,8 @@ class ParticlePool {
   private kind: ParticleKind[] = new Array(MAX).fill('dust');
   private cursor = 0;
   private tmp = new THREE.Color();
+  /** Live particles after the last update (nothing to upload while zero). */
+  live = 0;
 
   emit(kind: ParticleKind, x: number, y: number, z: number, count: number, opts: { dirX?: number; spread?: number; speedMul?: number } = {}) {
     const s = SPECS[kind];
@@ -69,9 +98,12 @@ class ParticlePool {
       this.add[i] = s.additive ? 1 : 0;
       this.kind[i] = kind;
     }
+    this.live += count;
   }
 
   update(dt: number) {
+    if (this.live === 0) return false;
+    let live = 0;
     for (let i = 0; i < MAX; i++) {
       if (this.life[i] <= 0) {
         this.alpha[i] = 0;
@@ -79,12 +111,13 @@ class ParticlePool {
       }
       const s = SPECS[this.kind[i]];
       this.life[i] -= dt;
+      live++;
       const t = 1 - this.life[i] / this.maxLife[i];
       const drag = Math.exp(-s.drag * dt);
       this.vel[i * 3] *= drag;
       this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * drag - s.gravity * dt;
       this.vel[i * 3 + 2] *= drag;
-      if (this.kind[i] === 'leaf') this.vel[i * 3] += Math.sin(t * 12 + i) * dt * 6;
+      if (s.flutter) this.vel[i * 3] += Math.sin(t * 12 + i) * dt * s.flutter;
       this.pos[i * 3] += this.vel[i * 3] * dt;
       this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
@@ -92,11 +125,15 @@ class ParticlePool {
       this.size[i] = this.baseSize[i] * grow;
       this.alpha[i] = Math.min(1, (1 - t) * 1.6) * (t < 0.08 ? t / 0.08 : 1);
     }
+    // Run once more after the last one dies so its zeroed alpha is uploaded.
+    this.live = live;
+    return true;
   }
 
   clear() {
     this.life.fill(0);
     this.alpha.fill(0);
+    this.live = 1;
   }
 }
 
@@ -143,9 +180,10 @@ export function ParticleRenderer() {
   }, []);
 
   useFrame(({ size, viewport }, dt) => {
-    fx.update(Math.min(dt, 0.05));
     mat.uniforms.uScale.value = size.height * viewport.dpr * 0.9;
-    for (const k of ['position', 'color', 'size', 'alpha', 'additive']) geo.attributes[k].needsUpdate = true;
+    // Skip the buffer uploads entirely while no particle is alive.
+    if (!fx.update(Math.min(dt, 0.05))) return;
+    for (const k of UPLOADED) geo.attributes[k].needsUpdate = true;
   });
 
   return <points geometry={geo} material={mat} frustumCulled={false} renderOrder={5} />;
