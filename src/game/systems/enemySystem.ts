@@ -12,9 +12,9 @@ export function createEnemyRuntime(def: EnemyDef): EnemyRuntime {
     vy: 0,
     facing: -1,
     alive: true,
-    state: def.type === 'snapjaw' || def.type === 'sporecap' ? 'dormant' : 'move',
-    // Ground enemies start facing a sensible way
-    timer: 0,
+    state: def.type === 'snapjaw' || def.type === 'sporecap' ? 'dormant' : def.type === 'fish' ? 'under' : 'move',
+    // Fish stagger their first leap by phase so neighbours don't jump in unison.
+    timer: def.type === 'fish' ? -(def.phase ?? 0) * (def.period ?? 2.6) : 0,
     deathTimer: 0,
     phase: (def.x * 0.37) % (Math.PI * 2),
     t: 0,
@@ -89,6 +89,9 @@ export function updateEnemies(sim: GameSimulation, dt: number) {
         break;
       case 'bird':
         updateBird(sim, e, dt);
+        break;
+      case 'fish':
+        updateFish(sim, e, dt);
         break;
     }
   }
@@ -251,7 +254,7 @@ function updateBoar(sim: GameSimulation, e: EnemyRuntime, dt: number) {
   }
 }
 
-/** Bluebird: flutters on patrol, dive-bombs a runner passing below, then climbs back. */
+/** Bluebird: flutters on patrol, swoops at a runner below (from behind), then climbs back. */
 function updateBird(sim: GameSimulation, e: EnemyRuntime, dt: number) {
   const d = e.def;
   e.timer += dt;
@@ -265,12 +268,14 @@ function updateBird(sim: GameSimulation, e: EnemyRuntime, dt: number) {
       for (const p of sim.players.values()) {
         if (!p.isAlive) continue;
         const dx = p.position.x - e.x;
-        if (Math.abs(dx) < 4.5 && p.position.y < e.y - 1 && p.position.y > e.y - 9) {
+        // It waits until a runner has passed underneath, then swoops in from behind and pulls up
+        // just short of them: only turning back into it is dangerous.
+        if (dx > 0 && dx < 4.5 && p.position.y < e.y - 1 && p.position.y > e.y - 9) {
           e.state = 'dive';
           e.timer = 0;
           e.fromX = e.x;
           e.fromY = e.y;
-          e.toX = p.position.x + Math.sign(dx) * 1.2;
+          e.toX = p.position.x - 1.3;
           e.toY = p.position.y;
           e.facing = dx > 0 ? 1 : -1;
           sim.emit({ type: 'enemyAlert', x: e.x, y: e.y, enemy: 'bird' });
@@ -303,6 +308,39 @@ function updateBird(sim: GameSimulation, e: EnemyRuntime, dt: number) {
         e.phase = Math.asin(Math.max(-1, Math.min(1, (e.x - d.x) / (d.ampX ?? 2.5)))) / 1.4;
       }
       break;
+    }
+  }
+}
+
+/** Leap duration of a jumping fish (out of the water and back). */
+export const FISH_LEAP = 1.3;
+
+/**
+ * Jumping fish: waits under the water in a gap, then leaps straight up to `def.y` and drops
+ * back in. Only dangerous mid-leap; the splash as it leaves the water is the warning.
+ */
+function updateFish(sim: GameSimulation, e: EnemyRuntime, dt: number) {
+  const d = e.def;
+  const water = sim.level.waterY;
+  e.timer += dt;
+  if (e.state === 'under') {
+    e.y = water - 1;
+    e.t = 0;
+    if (e.timer > (d.period ?? 2.6) - FISH_LEAP) {
+      e.state = 'leap';
+      e.timer = 0;
+      sim.emit({ type: 'splash', x: e.x, y: water });
+    }
+  } else {
+    const t = Math.min(1, e.timer / FISH_LEAP);
+    e.t = t;
+    // Parabola from below the surface up to the apex and back.
+    e.y = water - 1 + (d.y - water + 1) * 4 * t * (1 - t);
+    e.facing = t < 0.5 ? 1 : -1;
+    if (t >= 1) {
+      e.state = 'under';
+      e.timer = 0;
+      sim.emit({ type: 'splash', x: e.x, y: water });
     }
   }
 }
@@ -342,6 +380,9 @@ export function enemyHitbox(e: EnemyRuntime): EnemyHitbox | null {
       return { box: { x: e.x, y: e.y + 0.4, hw: 0.6, hh: 0.4 }, stompable: false, bouncy: true, cause: 'snail' };
     case 'caterpillar':
       return { box: { x: e.x, y: e.y + 0.28, hw: 0.75, hh: 0.28 }, stompable: true, cause: 'caterpillar' };
+    case 'fish':
+      if (e.state !== 'leap') return null;
+      return { circle: { x: e.x, y: e.y, r: 0.42 }, stompable: true, cause: 'fish' };
   }
 }
 

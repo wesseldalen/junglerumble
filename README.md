@@ -24,12 +24,23 @@ npm run test:e2e -- http://localhost:5173 ./shots   # browser smoke test (uses i
 
 - **Endless level:** `src/game/level/endless.ts` generates a band of thin floating platforms over
   the water just ahead of the player: one route that wanders up and down (each platform at most
-  1.4 m higher or lower than the last), laid out in 8 m cells holding grass slabs, logs,
-  crumbling stones, gliding platforms, collapsing plank bridges, or double-length platforms with
-  a creature or spikes. Gliding platforms are always boarded from solid ground at the same height.
+  1.4 m higher or lower than the last), laid out in 8 m cells. Ways to get around: grass slabs,
+  logs, crumbling stones, gliding platforms, collapsing plank bridges, seesaws, rope swings over
+  open water, mushrooms to bounce across wide water, and long (two- or three-cell) platforms.
+- **Forks:** now and then a springy mushroom sits low in a gap. Jump the gap to stay on the low
+  route, or drop onto the mushroom to bounce up to a high route of branches 5.8 m above it (longer
+  gaps, crumbling stones, swooping birds, no ground obstacles). Both lead on; with several players
+  in a run they can split up.
+- **Obstacles:** almost every cell carries something. Long platforms get the ground obstacles, past
+  where a jump onto them lands: spikes, thorns, stompable creatures, boars, swinging spiked balls,
+  crate walls, crushers (wait for them to rise), dart-trap stones (jump the darts; they hold fire at
+  point blank) and spiked rollers (can't be stomped). Above the route: falling rocks and branches
+  (keep moving), bees just above a full jump, birds that swoop from behind. Fish leap from the water
+  in the wider gaps. Nothing sits overhead where you have to stand and wait.
   The simulation drops everything far behind (`GameSimulation.streamWorld`).
-  Difficulty ramps with distance; every 250 m a new zone (name and palette) begins. Runs are
-  seeded. A reflex-bot test proves six seeds can be run for 1.5 km.
+  Difficulty ramps over the first 900 m (wider gaps, faster crushers and darts, rollers and boars);
+  every 250 m a new zone (name and palette) begins. Runs are seeded. A reflex-bot test proves six
+  seeds can be run for 1.5 km, and another that every fork's mushroom lands you on the high route.
 - **2D view:** an orthographic camera looks straight at the track and moves in whole pixels, so
   nothing shimmers (`src/render/camera/CameraRig.tsx`). The frame renders at ~520 rows and is
   scaled up with nearest-neighbour filtering.

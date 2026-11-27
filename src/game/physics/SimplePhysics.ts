@@ -103,8 +103,9 @@ export class SimplePhysics implements PhysicsAdapter {
   }
 
   movePlayer(id: string, from: Vec2, desired: Vec2, carry: Vec2): MoveResult {
-    let x = from.x;
-    let y = from.y;
+    // Platforms already moved this step: ride along with ours first, then resolve from there.
+    let x = from.x + carry.x;
+    let y = from.y + carry.y;
     let hitWall = false;
     let hitCeiling = false;
     let ceilingId: string | null = null;
@@ -129,9 +130,10 @@ export class SimplePhysics implements PhysicsAdapter {
         const hw = this.halfW(b);
         const left = b.x - hw;
         const right = b.x + hw;
-        // Only bodies we'd newly run into from the side.
+        // Only bodies we'd newly run into from the side. (Not the one we already overlap, e.g.
+        // stand on: on a tilted seesaw its raised end would otherwise lift us off it.)
         const inside = nx + HW > left && nx - HW < right;
-        if (!inside) continue;
+        if (!inside || (x + HW > left && x - HW < right)) continue;
         const top = this.topAt(b, desired.x > 0 ? left : right);
         const bottom = Math.min(this.bottomAt(b, left), this.bottomAt(b, right));
         if (feet >= top - 1e-4 || head <= bottom + 1e-4) continue; // above or below it
@@ -195,8 +197,8 @@ export class SimplePhysics implements PhysicsAdapter {
     this.lastGround.set(id, grounded ? groundId : null);
 
     return {
-      dx: x - from.x + carry.x,
-      dy: y - from.y + carry.y,
+      dx: x - from.x,
+      dy: y - from.y,
       grounded,
       groundId,
       hitCeiling,

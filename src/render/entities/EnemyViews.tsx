@@ -10,7 +10,7 @@ import { useWorldVersion } from './useWorldVersion';
 
 /**
  * Smooth cartoon creatures after ideas/assets.png: ladybug, dark beetle, bee, bluebird, boar,
- * snail, caterpillar, purple spike-ball and the two piranha plants.
+ * snail, caterpillar, purple spike-ball, the two piranha plants and the jumping fish.
  */
 
 type V3 = [number, number, number];
@@ -470,6 +470,53 @@ function Caterpillar({ e }: { e: EnemyRuntime }) {
   );
 }
 
+// ───────── Jumping fish (leaps out of the water in the gaps)
+function Fish({ e }: { e: EnemyRuntime }) {
+  const g = useRef<THREE.Group>(null!);
+  const body = useRef<THREE.Group>(null!);
+  const tail = useRef<THREE.Mesh>(null!);
+  useFrame(() => {
+    g.current.position.set(e.x, e.y, 0.4);
+    g.current.scale.set(1, 1, 1);
+    if (!e.alive) {
+      const t = e.deathTimer;
+      g.current.position.y -= t * t * 14;
+      g.current.rotation.z = t * 8;
+      g.current.visible = t < 1.2;
+      return;
+    }
+    g.current.visible = e.state === 'leap';
+    // Nose up on the way out, arcing over to nose down on the way back in.
+    body.current.rotation.x = -(1 - 2 * e.t) * 1.25;
+    tail.current.rotation.y = Math.sin(e.phase * 22) * 0.5;
+  });
+  const scale = mats.shiny('#ff7a2e');
+  const belly = mats.flat('#ffd9a0');
+  const fin = mats.shiny('#e04a2a');
+  return (
+    <group ref={g} rotation={[0, 1.15, 0]}>
+      <group ref={body}>
+        <mesh material={scale} scale={[0.26, 0.36, 0.48]} geometry={prims.smoothSphere} castShadow />
+        <mesh material={belly} position={[0, -0.12, 0.06]} scale={[0.2, 0.22, 0.38]} geometry={prims.smoothSphere} />
+        {/* Dorsal fin */}
+        <mesh material={fin} position={[0, 0.36, -0.04]} rotation={[-0.5, 0, 0]} scale={[0.04, 0.22, 0.2]} geometry={prims.cone} />
+        {/* Side fins */}
+        {[1, -1].map((s) => (
+          <mesh key={s} material={fin} position={[s * 0.24, -0.08, 0.06]} rotation={[0.6, 0, s * 0.9]} scale={[0.1, 0.03, 0.14]} geometry={prims.smoothSphere} />
+        ))}
+        {/* Tail */}
+        <mesh ref={tail} material={fin} position={[0, 0, -0.5]} rotation={[-Math.PI / 2, 0, 0]} scale={[0.05, 0.26, 0.24]} geometry={prims.cone} />
+        <Eye at={[0.15, 0.1, 0.3]} size={0.08} angry={-1} />
+        <Eye at={[-0.15, 0.1, 0.3]} size={0.08} angry={1} />
+        {/* Toothy grin */}
+        {[-0.07, 0, 0.07].map((x) => (
+          <mesh key={x} material={mats.flat('#fffaf0')} position={[x, -0.1, 0.45]} rotation={[Math.PI, 0, 0]} scale={[0.025, 0.06, 0.025]} geometry={prims.cone} />
+        ))}
+      </group>
+    </group>
+  );
+}
+
 const EnemyView = memo(function EnemyView({ e }: { e: EnemyRuntime }) {
   switch (e.def.type) {
     case 'beetle':
@@ -492,6 +539,8 @@ const EnemyView = memo(function EnemyView({ e }: { e: EnemyRuntime }) {
       return <Snail e={e} />;
     case 'caterpillar':
       return <Caterpillar e={e} />;
+    case 'fish':
+      return <Fish e={e} />;
   }
 });
 

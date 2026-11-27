@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PLAYER } from '../config';
 import { GameSimulation, LOCAL_PLAYER_ID } from '../GameSimulation';
 import { LevelBuilder } from '../level/LevelBuilder';
-import { EndlessGenerator } from '../level/endless';
+import { EndlessGenerator, FORK_RISE } from '../level/endless';
 import type { LevelDef } from '../level/types';
 import { SimplePhysics } from '../physics/SimplePhysics';
 import type { GameEvent, InputState } from '../types';
@@ -222,6 +222,18 @@ describe('new platforms', () => {
     expect(player.position.y).toBeLessThan(0.7);
   });
 
+  it('stays grounded (and can jump) while running down a tilting seesaw', () => {
+    const { player, run } = makeSim(lvl((b) => b.seesaw(-3, 3, 0, 0.24), { x: 0.3, y: 1.2 }));
+    run(0.3);
+    let airborne = 0;
+    for (let i = 0; i < 90 && player.position.x < 2.6; i++) {
+      run(DT, { right: true });
+      if (!player.isGrounded) airborne++;
+    }
+    expect(player.position.x).toBeGreaterThan(1.5);
+    expect(airborne).toBe(0);
+  });
+
   it('crates break when bumped from below', () => {
     const { sim, player, run, events } = makeSim(lvl((b) => {
       b.ground(-5, 5, 0);
@@ -262,6 +274,17 @@ describe('new hazards and enemies', () => {
     expect(player.isAlive).toBe(true);
   });
 
+  it('a dart trap holds fire while a runner is right in front of it', () => {
+    const { sim, player, run } = makeSim(flatLevel((b) => b.hazard({ type: 'darttrap', x: 1.5, y: 0.45, period: 0.6, range: 5 })));
+    run(3);
+    expect(player.isAlive).toBe(true);
+    expect(sim.hazards[0].darts.length).toBe(0);
+    // Step back out of point-blank range: it fires.
+    run(0.6, { left: true });
+    run(0.5);
+    expect(sim.hazards[0].darts.length + (player.isAlive ? 0 : 1)).toBeGreaterThan(0);
+  });
+
   it('rolling barrels are lethal', () => {
     const { player, run } = makeSim(flatLevel((b) => b.hazard({ type: 'barrels', x: 8, y: 0, dir: -1, range: 20, period: 1 })));
     run(4);
@@ -286,10 +309,24 @@ describe('new hazards and enemies', () => {
     expect(sim.enemies[0].alive).toBe(true);
   });
 
-  it('a bluebird dives at a runner passing below', () => {
-    const { sim, run } = makeSim(flatLevel((b) => b.enemy({ type: 'bird', x: 1, y: 5, ampX: 0.1 })));
+  it('a bluebird swoops at a runner who has passed below, pulling up short of them', () => {
+    const { sim, player, run } = makeSim(flatLevel((b) => b.enemy({ type: 'bird', x: -1, y: 5, ampX: 0.1 })));
     run(1.6);
     expect(['dive', 'rise']).toContain(sim.enemies[0].state);
+    run(1.5);
+    expect(player.isAlive).toBe(true);
+  });
+
+  it('a jumping fish leaps out of the water and is lethal mid-leap', () => {
+    const { sim, run } = makeSim(flatLevel((b) => b.enemy({ type: 'fish', x: 60, y: 1, period: 2 })));
+    const fish = sim.enemies[0];
+    expect(fish.state).toBe('under');
+    let peak = -Infinity;
+    for (let i = 0; i < 4 * 60; i++) {
+      run(1 / 60);
+      peak = Math.max(peak, fish.y);
+    }
+    expect(peak).toBeGreaterThan(0.9);
   });
 });
 
@@ -362,6 +399,37 @@ describe('the endless level', () => {
       if (s.left > reach) expect(s.left - reach, `gap at ${reach.toFixed(1)}`).toBeLessThan(4.9);
       reach = Math.max(reach, s.right);
     }
+  });
+
+  it('forks: a mushroom in a gap bounces you up onto a high route above the low one', () => {
+    let tried = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const gen = new EndlessGenerator(seed);
+      gen.extendTo(2500);
+      const forks = gen.level.platforms.filter((p) => p.behavior.type === 'bounce' && p.behavior.power > 22);
+      for (const m of forks.slice(0, 3)) {
+        tried++;
+        const capTop = m.y + m.h / 2;
+        const hi = capTop + 0.9 + FORK_RISE;
+        // The high route is there, ahead of the mushroom.
+        expect(gen.level.platforms.some((p) => Math.abs(p.y + p.h / 2 - hi) < 0.01 && p.x > m.x)).toBe(true);
+        // Drop onto it while running right, without even holding jump: you land up there.
+        const sim = new GameSimulation(gen.level, { chase: false });
+        sim.attachPhysics(new SimplePhysics());
+        const p = sim.addPlayer(LOCAL_PLAYER_ID);
+        p.position.x = m.x - 1;
+        p.position.y = capTop + 2;
+        let landedHigh = false;
+        for (let i = 0; i < 90 && !landedHigh; i++) {
+          sim.setInput(LOCAL_PLAYER_ID, { left: false, right: true, jump: false, sprint: false, jumpPressed: false });
+          sim.step(DT);
+          landedHigh = p.isGrounded && p.position.y - PLAYER.halfExtentY > hi - 0.1;
+        }
+        expect(p.isAlive).toBe(true);
+        expect(landedHigh, `fork at ${m.x.toFixed(0)} seed ${seed}`).toBe(true);
+      }
+    }
+    expect(tried).toBeGreaterThan(5);
   });
 
   it('streams the world: generates ahead and forgets what is far behind', () => {

@@ -31,12 +31,23 @@ export function createAutopilot(waits: Wait[]) {
 
     // Waiting for a timing window?
     while (pending.length && x >= pending[0].atX && pending[0].until(sim, p)) pending.shift();
-    const waiting = pending.length > 0 && x >= pending[0].atX && p.isGrounded;
+    // Crushers: hold back until one has just gone up, then run under it.
+    const crusherWait = sim.hazards.some((h) => {
+      if (h.def.type !== 'crusher') return false;
+      const l = h.def.x - (h.def.w ?? 2.6) / 2;
+      if (l - x > 3.2 || l - x < 0.3 || Math.abs((h.def.groundY ?? 0) - feet) > 0.5) return false;
+      // Time until it next slams; it must also be clear above our head.
+      const upWait = Math.max(0.4, (h.def.period ?? 3.4) - 2.2);
+      const clear = h.state === 'up' ? upWait - h.timer : h.state === 'rise' && h.y > feet + 1.6 ? (h.def.y - h.y) / 3 + upWait : 0;
+      return clear < 0.65;
+    });
+    const waiting = (pending.length > 0 && x >= pending[0].atX && p.isGrounded) || (crusherWait && p.isGrounded);
 
     const supportAt = (ax: number) =>
       sim.platforms.some((pl) => {
         if (!pl.enabled) return false;
-        const top = pl.y + pl.def.h / 2;
+        // Tilted platforms (seesaws): the surface height under ax.
+        const top = pl.y + pl.def.h / 2 + Math.sin(pl.rot) * (ax - pl.x);
         return top - feet < 0.45 && feet - top < 2.5 && ax > pl.x - pl.def.w / 2 && ax < pl.x + pl.def.w / 2;
       });
     const wallAhead = sim.platforms.some((pl) => {
@@ -54,7 +65,8 @@ export function createAutopilot(waits: Wait[]) {
       if (h.def.type === 'barrels') return h.barrels.some((bb) => bb.x - x > 0.4 && bb.x - x < 2.6 && Math.abs(bb.y - p.position.y) < 1.2);
       if (h.def.type === 'darttrap') {
         // Only dodge darts that will actually reach us before running out of range.
-        return h.darts.some((d) => d.x - x > 0 && d.x - x < 2.6 && d.x + d.vx * d.life < x + 0.8 && Math.abs(d.y - p.position.y) < 0.8);
+        // (We keep running into it, so count our own travel until the dart runs out.)
+        return h.darts.some((d) => d.x - x > 0 && d.x - x < 2.6 && d.x + d.vx * d.life < x + 0.8 + p.velocity.x * d.life && Math.abs(d.y - p.position.y) < 0.8);
       }
       return false;
     });
@@ -66,9 +78,11 @@ export function createAutopilot(waits: Wait[]) {
       if (!hb) return false;
       const ex = hb.box ? hb.box.x : hb.circle!.x;
       const ey = hb.box ? hb.box.y : hb.circle!.y;
-      if (Math.abs(ey - p.position.y) >= 1.6 || ex - x <= 0.3) return false;
+      // Hovering over our head (bees on high branches): walk under it.
+      if (ey - p.position.y >= 1.2 || p.position.y - ey >= 1.6 || ex - x <= 0.3) return false;
       if (e.def.type === 'roller') {
-        if (e.vx > 0.3 && ex - x < 6) {
+        // Going away, or about to turn back (it would roll under our landing): let it come.
+        if ((e.vx > 0.3 || ex - (e.def.minX ?? ex) < 2.5) && ex - x < 6) {
           rollerWait = true;
           return false;
         }
@@ -81,7 +95,7 @@ export function createAutopilot(waits: Wait[]) {
     // Somewhere to land within a jump? (Moving platforms may not be there yet: wait for them.)
     // From a moving platform only jump when the landing is close (it may be carrying us away).
     const ground = p.groundId ? sim.platformById.get(p.groundId)?.def.behavior : undefined;
-    const riding = ground?.type === 'moving';
+    const riding = ground?.type === 'moving' || ground?.type === 'swing';
     const ridingLift = ground?.type === 'moving' && ground.dy !== 0;
     const reach = riding ? 3.2 : 4.8;
     const landing = sim.platforms.some((pl) => {
@@ -91,21 +105,27 @@ export function createAutopilot(waits: Wait[]) {
       const r = pl.x + pl.def.w / 2;
       // A moving target may glide away during the jump: only go when it is close.
       const b = pl.def.behavior;
-      const near = b.type === 'moving' ? 3.2 : reach;
+      const near = b.type === 'moving' || b.type === 'swing' ? 3.2 : reach;
       // Lifts: only step on or off when the two are level.
       const level = (b.type === 'moving' && b.dy !== 0) || ridingLift ? Math.abs(top - feet) < 0.6 : true;
+      // Swings: only jump for one that is swinging back towards us.
+      if (b.type === 'swing' && pl.dx > 0.005 && pl.x > x) return false;
       return level && top - feet < 2.6 && feet - top < 24 && r > x + 1.2 && l < x + near;
     });
     const edge = !(supportAt(x + 0.75) || supportAt(x + 0.6) || supportAt(x + 0.9));
     // Hold at the edge while there's nowhere to land, but not forever (our landing guess can be
     // too cautious): after a while, jump anyway.
     edgeWait = p.isGrounded && edge && !landing ? edgeWait + 1 / 60 : 0;
-    const holdAtEdge = edgeWait > 0 && edgeWait < 1.2;
+    // Waiting for a ride (gliding platform, swing) to come back can take a whole period.
+    const rideAhead = sim.platforms.some((pl) => (pl.def.behavior.type === 'swing' || pl.def.behavior.type === 'moving') && pl.def.x > x && pl.def.x - x < 10);
+    const holdAtEdge = edgeWait > 0 && edgeWait < (rideAhead ? 4.5 : 1.2);
     // Wedged on a corner (pushing forward but not moving): hop free, as a player would.
-    stuck = p.isGrounded && !waiting && Math.abs(p.velocity.x) < 0.3 && !holdAtEdge ? stuck + 1 / 60 : 0;
+    stuck = p.isGrounded && !waiting && !rollerWait && Math.abs(p.velocity.x) < 0.3 && !holdAtEdge ? stuck + 1 / 60 : 0;
+    // Like a player, it may still jump just after its footing went (coyote time).
+    const canJump = p.isGrounded || (p.coyoteTimer > 0 && !p.isJumping);
     const needJump =
       !holdAtEdge &&
-      p.isGrounded &&
+      canJump &&
       (stuck > 0.3 ||
       (hazardAhead || (!waiting && (!(supportAt(x + 0.75) || supportAt(x + 0.6) || supportAt(x + 0.9)) || wallAhead || enemyAhead))));
 

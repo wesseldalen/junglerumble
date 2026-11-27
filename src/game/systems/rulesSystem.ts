@@ -34,7 +34,8 @@ export function resolvePlayerInteractions(sim: GameSimulation, p: PlayerState) {
       if (hit) {
         const enemyTop = hb.box ? hb.box.y + hb.box.hh : hb.circle!.y + hb.circle!.r * 0.5;
         const feet = p.position.y - PLAYER.halfExtentY;
-        const onTop = p.velocity.y < 1 && feet > enemyTop - 0.45;
+        // A fast fall can carry the feet well past the top within one step: allow for it.
+        const onTop = p.velocity.y < 1 && feet > enemyTop - 0.45 - Math.max(0, -p.velocity.y) / 60;
         if (hb.bouncy && onTop) {
           // Shells are springy: bounce off without harming either of you.
           launchPlayer(p, sim.inputFor(p.id).jump ? PLAYER.stompBounceHeld + 2 : PLAYER.stompBounce + 3);

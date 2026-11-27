@@ -269,6 +269,11 @@ function DartTrap({ h }: { h: HazardRuntime }) {
           <mesh key={z} material={eyeMat} position={[-0.68, 0.7, z]} scale={[0.04, 0.14, 0.2]} geometry={prims.box} />
         ))}
         <mesh material={mats.flat('#1a1610')} position={[-0.66, 0, 0]} rotation-z={Math.PI / 2} scale={[0.14, 0.04, 0.14]} geometry={prims.cylinder} />
+        {/* Face towards the camera: glowing eyes that brighten before it fires, a dark mouth at dart height. */}
+        {[-1, 1].map((sx) => (
+          <mesh key={sx} material={eyeMat} position={[sx * 0.32, 0.62, 0.74]} scale={[0.28, 0.14, 0.1]} geometry={prims.box} />
+        ))}
+        <mesh material={mats.flat('#1a1610')} position={[-0.25, 0.02, 0.74]} scale={[0.95, 0.18, 0.1]} geometry={prims.box} />
       </group>
       <group ref={darts}>
         {[0, 1, 2, 3].map((i) => (

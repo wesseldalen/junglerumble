@@ -35,6 +35,7 @@ export type DeathCause =
   | 'bird'
   | 'snail'
   | 'caterpillar'
+  | 'fish'
   | 'barrel'
   | 'tnt';
 

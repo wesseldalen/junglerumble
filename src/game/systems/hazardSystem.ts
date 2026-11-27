@@ -178,8 +178,14 @@ function updateDartTrap(sim: GameSimulation, h: HazardRuntime, dt: number) {
   const d = h.def;
   const period = d.period ?? 2;
   const range = d.range ?? 8;
-  h.warn = Math.max(0, (h.timer - (period - 0.5)) / 0.5);
-  if (h.timer >= period) {
+  h.warn = Math.min(1, Math.max(0, (h.timer - (period - 0.5)) / 0.5));
+  // Holds fire while someone is right in front of the muzzle: a dart from point blank couldn't
+  // be dodged. (It fires as soon as they step back or hop over the stone.)
+  let pointBlank = false;
+  for (const p of sim.players.values()) {
+    if (p.isAlive && p.position.x > d.x - 2.2 && p.position.x < d.x && Math.abs(p.position.y - d.y) < 1.2) pointBlank = true;
+  }
+  if (h.timer >= period && !pointBlank) {
     h.timer -= period;
     h.darts.push({ x: d.x - 0.3, y: d.y, vx: -DART_SPEED, life: range / DART_SPEED });
     sim.emit({ type: 'dart', x: d.x, y: d.y });

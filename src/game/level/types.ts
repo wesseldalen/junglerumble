@@ -20,7 +20,9 @@ export type PlatformLook =
   | 'pot'
   | 'crate'
   | 'swing'
-  | 'seesaw';
+  | 'seesaw'
+  /** Invisible collider (the body of a hazard that draws itself, e.g. a dart trap). */
+  | 'none';
 
 export type PlatformBehavior =
   | { type: 'static' }
@@ -53,7 +55,7 @@ export interface PlatformDef {
   stem?: number;
 }
 
-export type EnemyType = 'beetle' | 'wasp' | 'sporecap' | 'roller' | 'snapjaw' | 'frog' | 'boar' | 'bird' | 'snail' | 'caterpillar';
+export type EnemyType = 'beetle' | 'wasp' | 'sporecap' | 'roller' | 'snapjaw' | 'frog' | 'boar' | 'bird' | 'snail' | 'caterpillar' | 'fish';
 
 export interface EnemyDef {
   id: string;

@@ -115,6 +115,8 @@ function PlatformBody({ plat, squashRef }: { plat: PlatformRuntime; squashRef: R
       return <Swing def={def} plat={plat} />;
     case 'seesaw':
       return <Built def={def} build={vox.seesawPlank} />;
+    case 'none':
+      return null;
   }
 }
 
