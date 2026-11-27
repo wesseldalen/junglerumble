@@ -6,6 +6,7 @@ import { damp } from '../../game/math';
 import type { EnemyRuntime } from '../../game/types';
 import { prims } from '../geometry';
 import { mats } from '../materials';
+import { useWorldVersion } from './useWorldVersion';
 
 /**
  * Smooth cartoon creatures after ideas/assets.png: ladybug, dark beetle, bee, bluebird, boar,
@@ -495,6 +496,7 @@ const EnemyView = memo(function EnemyView({ e }: { e: EnemyRuntime }) {
 });
 
 export function EnemyViews({ sim }: { sim: GameSimulation }) {
+  useWorldVersion(sim);
   return (
     <group>
       {sim.enemies.map((e) => (

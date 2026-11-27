@@ -12,7 +12,7 @@ import type { CharacterPose } from './types';
  */
 export default function CharacterPreview({ id }: { id: string | null }) {
   const q = new URLSearchParams(window.location.search);
-  const character = isCharacterId(id) ? id : 'xenguin';
+  const character = isCharacterId(id) ? id : 'rat';
   const angle = Number(q.get('angle') ?? 0);
   const anim = (q.get('anim') ?? 'idle') as AnimationState;
   return (

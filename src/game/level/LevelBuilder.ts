@@ -23,9 +23,27 @@ export class LevelBuilder {
   private theme: SectionTheme = 'entrance';
   private counter = 0;
 
+  private readonly idPrefix: string;
+
+  /** `idPrefix` keeps ids unique when several builders feed one level (endless chunks). */
+  constructor(idPrefix = '') {
+    this.idPrefix = idPrefix;
+  }
+
   private nextId(prefix: string) {
     this.counter += 1;
-    return `${prefix}${this.counter}`;
+    return `${this.idPrefix}${prefix}${this.counter}`;
+  }
+
+  /** Current section theme for new blocks. */
+  setTheme(theme: SectionTheme) {
+    this.theme = theme;
+    return this;
+  }
+
+  /** Everything built so far, as a chunk to append to a running level. */
+  chunk() {
+    return { platforms: this.platforms, enemies: this.enemies, hazards: this.hazards, sections: this.sections };
   }
 
   section(name: string, theme: SectionTheme, startX: number, endX: number) {

@@ -1,6 +1,6 @@
 import { useSettings, type Settings } from '../game/state/settingsStore';
 import { useStats } from '../game/state/statsStore';
-import { Btn, formatTime } from './common';
+import { Btn, formatDistance, formatTime } from './common';
 
 function Slider({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
@@ -34,7 +34,7 @@ export function SettingsPanel({ onClose, inGame }: { onClose: () => void; inGame
   return (
     <div className="screen dim">
       <div className="panel">
-        <h2>Settings</h2>
+        <div className="eyebrow">Settings</div>
         <div className="setting">
           <span>Music volume</span>
           <Slider value={s.musicVolume} onChange={(v) => set({ musicVolume: v })} />
@@ -50,16 +50,9 @@ export function SettingsPanel({ onClose, inGame }: { onClose: () => void; inGame
         <div className="setting">
           <span>
             Graphics
-            <small>Low turns off shadows, bloom and thins out scenery</small>
+            <small>Low draws fewer pixels (faster on older devices)</small>
           </span>
           <Toggle value={s.quality} options={[['high', 'High'], ['low', 'Low']]} onChange={(v) => set({ quality: v })} />
-        </div>
-        <div className="setting">
-          <span>
-            Retro pixels
-            <small>Chunky pixel-art rendering (also faster)</small>
-          </span>
-          <Toggle value={s.retroPixels} options={[[true, 'On'], [false, 'Off']]} onChange={(v) => set({ retroPixels: v })} />
         </div>
         <div className="setting">
           <span>
@@ -76,8 +69,10 @@ export function SettingsPanel({ onClose, inGame }: { onClose: () => void; inGame
           <span>Touch controls</span>
           <Toggle value={s.showTouchControls} options={[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]} onChange={(v) => set({ showTouchControls: v })} />
         </div>
-        <div className="btn-row" style={{ marginTop: 22 }}>
-          <Btn onClick={onClose}>Back</Btn>
+        <div className="btn-row">
+          <Btn variant="primary" onClick={onClose}>
+            Done
+          </Btn>
         </div>
       </div>
     </div>
@@ -87,8 +82,8 @@ export function SettingsPanel({ onClose, inGame }: { onClose: () => void; inGame
 export function HowToPlayPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="screen dim">
-      <div className="panel" style={{ width: 'min(640px, 100%)' }}>
-        <h2>How to Play</h2>
+      <div className="panel" style={{ width: 'min(600px, 100%)' }}>
+        <div className="eyebrow">How to play</div>
         <div className="howto-grid">
           <div className="keys">
             <kbd>A</kbd>
@@ -96,36 +91,30 @@ export function HowToPlayPanel({ onClose }: { onClose: () => void }) {
             <kbd>←</kbd>
             <kbd>→</kbd>
           </div>
-          <span>Run left and right</span>
+          <span>Run</span>
           <div className="keys">
             <kbd>Space</kbd>
             <kbd>W</kbd>
           </div>
-          <span>Jump. Hold for higher jumps, tap for short hops</span>
+          <span>Jump: hold for higher, tap for a short hop</span>
           <div className="keys">
             <kbd>Shift</kbd>
           </div>
-          <span>Sprint: longer jumps across wide gaps</span>
+          <span>Sprint for longer jumps</span>
           <div className="keys">
             <kbd>Esc</kbd>
-            <kbd>P</kbd>
           </div>
           <span>Pause</span>
         </div>
-        <p style={{ marginTop: 14 }}>
-          Pick a runner and guide them through five jungle sections to the <b>Canopy Shrine</b> and survive as long as you can. You have one life:
-          the swamp, thorns, traps and most creatures are deadly, and the <b>Creeping Bramble</b> keeps closing in from behind.
-        </p>
         <p>
-          Stomp <b>Snapbugs</b>, <b>Buzzwings</b>, <b>Hoppers</b> and resting <b>Sporecaps</b> from above. <b>Rollypods</b> and <b>Snapjaws</b> can’t be stomped,
-          so avoid them. Bounce on mushrooms; hold jump while landing to bounce extra high.
+          The jungle never ends: go as far as you can. Gaps, spikes and thorns end your run, and so does touching most creatures. Land on top of
+          them to stomp them instead. Crumbling stones give way shortly after you step on them, and the <b>Bramble</b> keeps creeping in from behind.
         </p>
-        <p style={{ opacity: 0.8, fontSize: 14 }}>Touch screens: on-screen buttons. Gamepads are supported too.</p>
-        <p style={{ opacity: 0.8, fontSize: 14 }}>
-          Anything glowing <b style={{ color: '#a24de0' }}>purple</b> is poisonous.
-        </p>
-        <div className="btn-row" style={{ marginTop: 22 }}>
-          <Btn onClick={onClose}>Got it!</Btn>
+        <p className="muted">Gamepads and touch screens are supported.</p>
+        <div className="btn-row">
+          <Btn variant="primary" onClick={onClose}>
+            Got it
+          </Btn>
         </div>
       </div>
     </div>
@@ -137,34 +126,36 @@ export function StatsPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="screen dim">
       <div className="panel">
-        <h2 className="gold">Personal Records</h2>
+        <div className="eyebrow">Records</div>
         <div className="stats-grid">
           <div className="stat">
-            <label>Longest survival</label>
-            <b>{formatTime(stats.longestSurvival)}</b>
+            <label>Best distance</label>
+            <b>{formatDistance(stats.bestDistance)}</b>
           </div>
           <div className="stat">
-            <label>Fastest finish</label>
-            <b>{stats.fastestFinish === null ? '—' : formatTime(stats.fastestFinish)}</b>
+            <label>Longest run</label>
+            <b>{formatTime(stats.longestSurvival)}</b>
           </div>
           <div className="stat">
             <label>Runs</label>
             <b>{stats.totalRuns}</b>
           </div>
           <div className="stat">
-            <label>Wins</label>
-            <b>{stats.wins}</b>
+            <label>Total distance</label>
+            <b>{formatDistance(stats.totalDistance)}</b>
           </div>
         </div>
         <div className="btn-row">
-          <Btn onClick={onClose}>Back</Btn>
           <Btn
-            variant="small"
+            variant="ghost"
             onClick={() => {
-              if (window.confirm('Reset all personal records?')) reset();
+              if (window.confirm('Reset all records?')) reset();
             }}
           >
             Reset
+          </Btn>
+          <Btn variant="primary" onClick={onClose}>
+            Done
           </Btn>
         </div>
       </div>

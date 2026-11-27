@@ -27,6 +27,7 @@ export interface PhysicsAdapter {
    */
   movePlayer(id: string, from: Vec2, desired: Vec2, carry: Vec2): MoveResult;
   addPlatform(def: PlatformDef): void;
+  removePlatform(id: string): void;
   /** Called every step for non-static platforms. Applied on the next physics step. */
   setPlatformPose(id: string, x: number, y: number, rot: number): void;
   setPlatformEnabled(id: string, enabled: boolean): void;

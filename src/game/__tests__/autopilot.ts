@@ -21,6 +21,8 @@ export function createAutopilot(waits: Wait[]) {
   let airTime = 0;
   let holdLimit = 0.6;
   let selfJump = false;
+  let edgeWait = 0;
+  let stuck = 0;
 
   return (sim: GameSimulation, p: PlayerState): InputState => {
     const x = p.position.x;
@@ -56,18 +58,56 @@ export function createAutopilot(waits: Wait[]) {
       }
       return false;
     });
+    // Rollers can't be stomped or out-jumped while they roll away from us: wait for them to
+    // turn, then jump early enough for the closing speed.
+    let rollerWait = false;
     const enemyAhead = sim.enemies.some((e) => {
       const hb = enemyHitbox(e);
       if (!hb) return false;
       const ex = hb.box ? hb.box.x : hb.circle!.x;
       const ey = hb.box ? hb.box.y : hb.circle!.y;
-      const range = e.def.type === 'roller' ? 3.2 : 2.2;
-      return ex - x > 0.3 && ex - x < range && Math.abs(ey - p.position.y) < 1.6;
+      if (Math.abs(ey - p.position.y) >= 1.6 || ex - x <= 0.3) return false;
+      if (e.def.type === 'roller') {
+        if (e.vx > 0.3 && ex - x < 6) {
+          rollerWait = true;
+          return false;
+        }
+        const closing = Math.max(0, p.velocity.x - e.vx);
+        return ex - x < 1.4 + closing * 0.28;
+      }
+      return ex - x < 2.2;
     });
 
+    // Somewhere to land within a jump? (Moving platforms may not be there yet: wait for them.)
+    // From a moving platform only jump when the landing is close (it may be carrying us away).
+    const ground = p.groundId ? sim.platformById.get(p.groundId)?.def.behavior : undefined;
+    const riding = ground?.type === 'moving';
+    const ridingLift = ground?.type === 'moving' && ground.dy !== 0;
+    const reach = riding ? 3.2 : 4.8;
+    const landing = sim.platforms.some((pl) => {
+      if (!pl.enabled) return false;
+      const top = pl.y + pl.def.h / 2;
+      const l = pl.x - pl.def.w / 2;
+      const r = pl.x + pl.def.w / 2;
+      // A moving target may glide away during the jump: only go when it is close.
+      const b = pl.def.behavior;
+      const near = b.type === 'moving' ? 3.2 : reach;
+      // Lifts: only step on or off when the two are level.
+      const level = (b.type === 'moving' && b.dy !== 0) || ridingLift ? Math.abs(top - feet) < 0.6 : true;
+      return level && top - feet < 2.6 && feet - top < 24 && r > x + 1.2 && l < x + near;
+    });
+    const edge = !(supportAt(x + 0.75) || supportAt(x + 0.6) || supportAt(x + 0.9));
+    // Hold at the edge while there's nowhere to land, but not forever (our landing guess can be
+    // too cautious): after a while, jump anyway.
+    edgeWait = p.isGrounded && edge && !landing ? edgeWait + 1 / 60 : 0;
+    const holdAtEdge = edgeWait > 0 && edgeWait < 1.2;
+    // Wedged on a corner (pushing forward but not moving): hop free, as a player would.
+    stuck = p.isGrounded && !waiting && Math.abs(p.velocity.x) < 0.3 && !holdAtEdge ? stuck + 1 / 60 : 0;
     const needJump =
+      !holdAtEdge &&
       p.isGrounded &&
-      (hazardAhead || (!waiting && (!(supportAt(x + 0.75) || supportAt(x + 0.6) || supportAt(x + 0.9)) || wallAhead || enemyAhead)));
+      (stuck > 0.3 ||
+      (hazardAhead || (!waiting && (!(supportAt(x + 0.75) || supportAt(x + 0.6) || supportAt(x + 0.9)) || wallAhead || enemyAhead))));
 
     if (p.isGrounded && !needJump) selfJump = false;
     // Variable jump height: short hops onto close, narrow platforms; full jumps otherwise.
@@ -94,14 +134,21 @@ export function createAutopilot(waits: Wait[]) {
     }
     // Air steering: when descending over a platform, brake so we don't overshoot narrow ones.
     let left = false;
-    let right = !waiting;
+    let right = !waiting && !(rollerWait && p.isGrounded) && !holdAtEdge;
     if (!p.isGrounded && p.velocity.y < 0) {
       const below = sim.platforms.find((pl) => {
         if (!pl.enabled) return false;
         const top = pl.y + pl.def.h / 2;
         return top < feet + 0.05 && top > feet - 5 && x > pl.x - pl.def.w / 2 - 0.2 && x < pl.x + pl.def.w / 2;
       });
-      if (below && below.def.w < 4 && x > below.x - 0.2) {
+      // ...unless we can still carry on to a platform ahead (then braking would drop us between).
+      const ahead = sim.platforms.some((pl) => {
+        if (!pl.enabled || pl === below) return false;
+        const top = pl.y + pl.def.h / 2;
+        const l = pl.x - pl.def.w / 2;
+        return l > x && l < x + 3 && top < feet - 0.3 && top > feet - 4;
+      });
+      if (below && below.def.w < 4 && x > below.x - 0.2 && !ahead) {
         right = false;
         left = p.velocity.x > 1;
       }

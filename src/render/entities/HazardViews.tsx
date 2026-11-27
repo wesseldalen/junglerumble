@@ -9,6 +9,7 @@ import { PAL, barrel, boulder, crate, glyphBlock, log, lumpy, pick, roundBox, st
 import { GeoBatch, prims, trs } from '../geometry';
 import { createSwayMaterial, mats } from '../materials';
 import { getShadowTexture } from '../textures';
+import { useWorldVersion } from './useWorldVersion';
 
 const material = createSwayMaterial({ side: THREE.DoubleSide });
 const SMOOTH = 0.02;
@@ -399,6 +400,7 @@ const HazardView = memo(function HazardView({ h }: { h: HazardRuntime }) {
 });
 
 export function HazardViews({ sim }: { sim: GameSimulation }) {
+  useWorldVersion(sim);
   return (
     <group>
       {sim.hazards.map((h) => (

@@ -3,18 +3,15 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { audio } from './audio/AudioEngine';
 import { inputManager } from './game/input/InputManager';
-import { JUNGLE_LEVEL, levelForUrl } from './game/level';
 import { CHARACTERS } from './game/characters';
 import { useGame } from './game/state/gameStore';
 import { useSettings } from './game/state/settingsStore';
 import { cameraShake } from './render/camera/CameraRig';
 import { ParticleRenderer } from './render/effects/Particles';
-import { PostFX } from './render/effects/PostFX';
 import { MenuScene } from './render/MenuScene';
-import { JungleEnvironment } from './render/world/JungleEnvironment';
+import { Backdrop } from './render/world/Backdrop';
 import { GameUI } from './ui/GameUI';
 
-const PLAY_LEVEL = levelForUrl();
 
 // Gameplay (and the Rapier WASM physics engine) is split into its own chunk so the menu appears
 // fast; it is preloaded in the background while the player is on the menu.
@@ -78,6 +75,30 @@ function useAppEffects() {
   }, []);
 }
 
+/**
+ * The whole game renders as pixel art: the canvas is drawn at roughly PIXEL_ROWS rows and scaled
+ * up with nearest-neighbour filtering by a whole number, so every pixel is a crisp square.
+ */
+/** Rendered rows per quality level (low = fewer pixels to shade on weaker devices). */
+const PIXEL_ROWS = { high: 520, low: 360 } as const;
+
+function pixelDpr(rows: number) {
+  const device = window.devicePixelRatio || 1;
+  const k = Math.max(1, Math.round((window.innerHeight * device) / rows));
+  return device / k;
+}
+
+function usePixelDpr(rows: number) {
+  const [dpr, setDpr] = useState(() => pixelDpr(rows));
+  useEffect(() => {
+    const onResize = () => setDpr(pixelDpr(rows));
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [rows]);
+  return dpr;
+}
+
 function Loading() {
   const [visible, setVisible] = useState(true);
   useEffect(() => {
@@ -89,7 +110,7 @@ function Loading() {
     <div className="loading">
       <div>
         <div className="spinner" />
-        Growing the jungle…
+        Loading
       </div>
     </div>
   );
@@ -100,29 +121,28 @@ export default function App() {
   const phase = useGame((s) => s.phase);
   const runId = useGame((s) => s.runId);
   const quality = useSettings((s) => s.quality);
-  const retroPixels = useSettings((s) => s.retroPixels);
-  const high = quality === 'high';
+  const dpr = usePixelDpr(PIXEL_ROWS[quality]);
   const inRun = phase !== 'menu' && phase !== 'select';
 
   return (
     <div className="app">
       <Canvas
-        key={`${quality}-${retroPixels}`}
-        className={retroPixels ? 'pixelated' : undefined}
-        shadows={high ? { type: THREE.PCFShadowMap } : false}
-        dpr={retroPixels ? 0.5 : high ? [1, 2] : [1, 1.25]}
-        gl={{ antialias: !high && !retroPixels, powerPreference: 'high-performance', stencil: false }}
-        camera={{ fov: 20, near: 1, far: 500, position: [0, 4, 34] }}
+        className="pixelated"
+        orthographic
+        dpr={dpr}
+        gl={{ antialias: false, powerPreference: 'high-performance', stencil: false, depth: true, alpha: false }}
+        camera={{ near: 1, far: 300, position: [4, 3, 60], zoom: 40 }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.NeutralToneMapping;
           gl.toneMappingExposure = 1;
+          // Dev-only handle for performance checks (draw calls, memory).
+          if (import.meta.env.DEV) (window as unknown as { __gl?: THREE.WebGLRenderer }).__gl = gl;
         }}
       >
         <Suspense fallback={null}>
-          <JungleEnvironment level={JUNGLE_LEVEL} quality={quality} />
-          {inRun ? <GameScene key={runId} level={PLAY_LEVEL} /> : <MenuScene level={JUNGLE_LEVEL} />}
+          <Backdrop />
+          {inRun ? <GameScene key={runId} /> : <MenuScene />}
           <ParticleRenderer />
-          {high && <PostFX retroPixels={retroPixels} />}
         </Suspense>
       </Canvas>
       <GameUI />

@@ -7,12 +7,16 @@ export function formatTime(seconds: number) {
   return `${m}:${s.toFixed(1).padStart(4, '0')}`;
 }
 
+export function formatDistance(m: number) {
+  return `${Math.floor(m).toLocaleString('en-US')} m`;
+}
+
 export function formatNumber(n: number) {
   return n.toLocaleString('en-US');
 }
 
 /** Button with click / hover sounds. */
-export function Btn({ variant, onClick, children, delay = 0, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'small'; delay?: number }) {
+export function Btn({ variant, onClick, children, delay = 0, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'link' | 'small'; delay?: number }) {
   return (
     <button
       {...rest}

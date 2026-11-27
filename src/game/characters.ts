@@ -2,7 +2,7 @@
  * Playable characters. Purely cosmetic: every character uses the same physics and hitbox so
  * runs (and future multiplayer races) stay fair.
  */
-export type CharacterId = 'xenguin' | 'trirectankey' | 'crabylon' | 'frogaxon';
+export type CharacterId = 'rat' | 'croc' | 'otter' | 'dog' | 'cat' | 'parrot' | 'duck' | 'penguin';
 
 export interface CharacterInfo {
   id: CharacterId;
@@ -13,12 +13,16 @@ export interface CharacterInfo {
   color: string;
 }
 
-// Rigged CC0 models from public/models (see src/render/characters/GlbCharacter.tsx).
+// Block-built models in src/render/characters/voxel.
 export const CHARACTERS: CharacterInfo[] = [
-  { id: 'xenguin', name: 'Xenguin', species: 'Penguin', tagline: 'Cool head, quick flippers', color: '#5ab4ff' },
-  { id: 'trirectankey', name: 'Trirectankey', species: 'Monkey', tagline: 'Knuckles first, brakes never', color: '#ff9a4a' },
-  { id: 'crabylon', name: 'Crabylon', species: 'Crab', tagline: 'Scuttles fast, pinches faster', color: '#ff6a5a' },
-  { id: 'frogaxon', name: 'Frogaxon', species: 'Frog', tagline: 'Born to leap', color: '#7fd45a' },
+  { id: 'rat', name: 'Scurry', species: 'Rat', tagline: 'Small, sneaky, never stops', color: '#b9aca2' },
+  { id: 'croc', name: 'Snapper', species: 'Crocodile', tagline: 'All teeth, no brakes', color: '#6cc04a' },
+  { id: 'otter', name: 'Pebble', species: 'Otter', tagline: 'Slick, quick and splashy', color: '#c08250' },
+  { id: 'dog', name: 'Biscuit', species: 'Dog', tagline: 'Good pup, great jumper', color: '#f0a850' },
+  { id: 'cat', name: 'Mango', species: 'Cat', tagline: 'Always lands on its feet', color: '#e8934a' },
+  { id: 'parrot', name: 'Rio', species: 'Parrot', tagline: 'Loud, proud and colourful', color: '#e0443c' },
+  { id: 'duck', name: 'Puddles', species: 'Duck', tagline: 'Waddles fast, quacks faster', color: '#f2b23a' },
+  { id: 'penguin', name: 'Pip', species: 'Penguin', tagline: 'Cool under pressure', color: '#5a6a8a' },
 ];
 
 export const characterById = (id: CharacterId) => CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0];

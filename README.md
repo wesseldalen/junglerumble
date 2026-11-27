@@ -1,12 +1,9 @@
 # junglerumble — Survive the Jungle
 
-A colourful 3D jungle survival platformer. Pick a runner (Puddles the duck, Snapper the
-crocodile, Pebble the otter or Biscuit the dog) and survive five jungle sections to the Canopy Shrine,
-outrunning the Creeping Bramble. Characters are cosmetic; all share the same physics.
-
-Built with React, TypeScript, Vite, Three.js, React Three Fiber, drei and Rapier physics.
-All art (models, textures) and audio (sound effects and music) are generated procedurally at
-runtime, so there are no external assets.
+An endless 2D pixel-art jungle run. Pick one of eight runners (a rat, crocodile, otter, dog, cat,
+parrot, duck or penguin) and see how far you get: the level is generated while you
+play and never ends, and the Creeping Bramble keeps closing in from behind. Characters are
+cosmetic; all share the same physics.
 
 ## Run
 
@@ -18,42 +15,40 @@ npm run build      # static production build in dist/
 npm run test:e2e -- http://localhost:5173 ./shots   # browser smoke test (uses installed Chrome)
 ```
 
-`?section=N` (2–5) starts a run at a later section, for practice and level testing.
-`?preview=xenguin&angle=35&anim=run` shows a character model sheet (xenguin | trirectankey | crabylon | frogaxon).
+`?preview=rat&angle=35&anim=run` shows a character model sheet (rat | croc | otter | dog).
 
 **Deploy:** `dist/` is a static site. On Vercel, import the repo; the defaults (Vite preset,
 `npm run build`, output `dist`) work as-is.
 
 ## What's in the jungle
 
-One soft, toy-like art direction for everything, all modelled procedurally in code (no image
-textures):
-
-- **Shapes:** big, rounded, chunky forms. Smooth spheres, soft blobs, rounded boxes, puffy leaves
-  with thickness (`src/render/geometry.ts`, `src/render/assets/kit.ts`).
-- **Materials:** one shared soft shading (`src/render/softShading.ts`) on every lit material: a
-  gentle fresnel rim and colourful shadow sides, satin highlights instead of gloss.
-- **Track:** sculpted terrain (`src/render/entities/Terrain.tsx`): a rounded grass cushion with
-  drips over a layered soil body, identical from start to goal and tinted per section.
-- **Scenery:** 3D layers built in chunks (`src/render/world/decor.ts`): bushes, ferns, boulders
-  and toadstools up close; round trees, palms and giant mushrooms behind; then soft hills,
-  stepped temples and cliffs with animated waterfalls, and puffy clouds. Pastel fog adds depth.
-- **Lighting:** a strong sky fill with a warm, gentle sun, soft-edged shadows, N8AO ambient
-  occlusion, very restrained bloom and neutral tone mapping (colours stay saturated).
-- **Characters:** four rigged CC0 models in `public/models` (Xenguin, Trirectankey, Crabylon,
-  Frogaxon). They have no animation clips, so `GlbCharacter.tsx` drives their bones from the
-  shared procedural animator (run, jump, fall, victory, knock-out), with per-model bone maps in
-  `CharacterModel.tsx`.
-- **UI:** cream pill buttons and panels with chunky press-down edges, Fredoka and Nunito type.
-
-- **Platforms:** mossy stone ledges, carved glyph ruins, stone slabs, rope bridges (some collapse),
-  moving beams, lifts, a **rope swing**, a **seesaw** that tilts under you, crumbling stones,
-  bouncy toadstools, logs and branches, and **crates** you can smash from below or by landing hard.
-- **Hazards:** toy spike strips, poison thorn vines, falling boulders and branches, a spiked
-  iron ball on a chain, stone crushers, dart statues, **rolling barrels** and **TNT** (lit by touch).
-- **Enemies:** ladybug, hopping beetle, bee, dive-bombing **bluebird**, charging **boar**,
-  **snail** (its shell is a bounce pad), **caterpillar**, purple spore piranha, spiky puffball and
-  the pot piranha. Most can be stomped; spiky ones can't.
+- **Endless level:** `src/game/level/endless.ts` generates a band of thin floating platforms over
+  the water just ahead of the player: one route that wanders up and down (each platform at most
+  1.4 m higher or lower than the last), laid out in 8 m cells holding grass slabs, logs,
+  crumbling stones, gliding platforms, collapsing plank bridges, or double-length platforms with
+  a creature or spikes. Gliding platforms are always boarded from solid ground at the same height.
+  The simulation drops everything far behind (`GameSimulation.streamWorld`).
+  Difficulty ramps with distance; every 250 m a new zone (name and palette) begins. Runs are
+  seeded. A reflex-bot test proves six seeds can be run for 1.5 km.
+- **2D view:** an orthographic camera looks straight at the track and moves in whole pixels, so
+  nothing shimmers (`src/render/camera/CameraRig.tsx`). The frame renders at ~520 rows and is
+  scaled up with nearest-neighbour filtering.
+- **Backdrop:** `src/render/world/Backdrop.tsx` shows the painted panorama
+  (`src/assets/background.png`, from `ideas/`) as a slow parallax layer that mirrors at its edges
+  to tile endlessly, softened with a strong haze so the track always reads first, plus a calm water strip in the pits.
+- **The Bramble:** a towering wall of writhing, thorn-studded tendrils with glowing red eyes and
+  a pulsing red glow at its edge (`src/render/entities/Bramble.tsx`).
+- **Turf slabs:** the thin floating platforms (`buildSlab` in `src/render/entities/Terrain.tsx`)
+  have a bright grass edge, a mid tone dripping into a strip of soil, a shallow rounded underside
+  with dangling roots, cushion overhangs at the ends and sparse tufts and flowers on top.
+- **Blocks:** characters, terrain and platforms are built from voxels (`src/render/voxel`), with
+  baked block ambient occlusion. Terrain builds only its visible front layer, and new pieces are
+  meshed a few per frame (`buildQueue.ts`) so streaming never hitches. Enemies and hazards are
+  modelled smooth and converted to blocks at runtime (`voxelize.tsx`).
+- **Characters:** eight block animals in `src/render/characters/voxel` (rat, crocodile, otter,
+  dog, cat, and the birds in `birds.ts`: parrot, duck and penguin, whose arms are flapping
+  wings), all animated by one shared procedural animator.
+- **UI:** smoked-glass panels, Space Grotesk and Inter type, one muted gold accent.
 
 ## Controls
 
@@ -74,12 +69,13 @@ src/
     config.ts             movement / chase tuning
     systems/              player, platforms, enemies, hazards, rules (elimination, stomping, chase, goal)
     physics/              PhysicsAdapter interface + Rapier implementation (character controller)
-    level/                LevelDef data types, LevelBuilder DSL, the jungle level
+    level/                LevelDef data types, LevelBuilder DSL, the endless generator
     input/                keyboard + touch + gamepad → InputState
     state/                zustand stores: app flow/HUD, settings, persisted stats
   render/               ← React Three Fiber views that *read* simulation state each frame
     GameScene.tsx         wires sim into Rapier's step loop; events → audio/particles/UI
-    characters/           four rigged character models + one shared animator
+    characters/           four block-built character models + one shared animator
+    voxel/                voxel grid + mesher, block builders, runtime voxelizer
     entities/ world/ effects/ camera/
   ui/                   ← HTML overlay: menu, HUD, pause, results, settings, touch controls
   audio/                ← Web Audio synth: SFX + generative music
@@ -97,5 +93,6 @@ Key ideas:
 - **Multiplayer-ready.** Players live in a `Map<id, PlayerState>` and each gets an `InputState`
   via `setInput(id, input)`. A networked version can feed remote inputs (or replicate state)
   without touching gameplay systems. No networking code exists yet.
-- **Level as data.** Levels are plain `LevelDef` objects built with a small DSL. A reflex bot
-  test (`src/game/__tests__/autopilot.ts`) proves the level can be completed.
+- **Level as data.** The endless generator emits plain `LevelDef` chunks built with a small DSL;
+  the simulation appends and prunes them. A reflex bot test (`src/game/__tests__/autopilot.ts`)
+  proves generated runs are passable.

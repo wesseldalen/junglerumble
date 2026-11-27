@@ -13,8 +13,6 @@ export interface Settings {
   screenShake: boolean;
   showTouchControls: 'auto' | 'on' | 'off';
   character: CharacterId;
-  /** Render at half resolution with crisp, unsmoothed pixels. */
-  retroPixels: boolean;
 }
 
 const KEY = 'junglerumble.settings.v1';
@@ -31,8 +29,7 @@ const DEFAULTS: Settings = {
   bramble: true,
   screenShake: true,
   showTouchControls: 'auto',
-  character: 'xenguin',
-  retroPixels: false,
+  character: 'rat',
 };
 
 interface SettingsStore extends Settings {

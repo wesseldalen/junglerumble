@@ -5,7 +5,13 @@ import type { CharacterId } from '../../game/characters';
 import { clamp, damp } from '../../game/math';
 import type { AnimationState } from '../../game/types';
 import { getShadowTexture } from '../textures';
-import { GlbCharacter, type GlbConfig } from './GlbCharacter';
+import { duckVoxels, parrotVoxels, penguinVoxels } from './voxel/birds';
+import { catVoxels } from './voxel/cat';
+import { crocVoxels } from './voxel/croc';
+import { dogVoxels } from './voxel/dog';
+import { VoxelCharacter, type CharacterVoxels } from './voxel/kit';
+import { otterVoxels } from './voxel/otter';
+import { ratVoxels } from './voxel/rat';
 import { createRig, type CharacterPose, type ModelProps, type Rig } from './types';
 
 interface Style {
@@ -22,26 +28,17 @@ interface Style {
 
 const MODEL_SCALE = 1.12;
 
-const glb = (config: GlbConfig) => (p: ModelProps) => <GlbCharacter {...p} config={config} />;
-const MODEL = (file: string) => `${import.meta.env.BASE_URL}models/${file}`;
+const voxel = (def: () => CharacterVoxels) => (p: ModelProps) => <VoxelCharacter {...p} def={def()} />;
 
 const STYLES: Record<CharacterId, Style> = {
-  xenguin: {
-    Model: glb({ url: MODEL('xyz-004_Xenguin_Art.glb'), height: 1.25, body: 'Spine.001', head: 'mixamorig:Neck', legs: ['UpLeg.L', 'UpLeg.R'], arms: ['Shoulder.L', 'Shoulder.R'], armRest: [0, -1.1], armRaise: 0.3, legScale: 0.7 }),
-    wings: true, tailLift: 0, tailSway: 0, legSwing: 0.9,
-  },
-  trirectankey: {
-    Model: glb({ url: MODEL('xyz-009_Trirectankey_Art.glb'), height: 1.15, body: 'spine.002', head: 'spine.005', legs: ['thigh.L', 'thigh.R'], arms: ['front_thigh.L', 'front_thigh.R'], armSwing: 0.8, armRaise: 0, legScale: 0.8, bodyScale: 0.3 }),
-    tailLift: 0, tailSway: 0, legSwing: 0.8,
-  },
-  crabylon: {
-    Model: glb({ url: MODEL('xyz-030_Crabylon_Art.glb'), height: 0.95, body: 'spine.002', head: 'head', legs: ['leg2.001.L', 'leg2.001.R'], arms: ['frontarm.001.L', 'frontarm.001.R'], armRest: [0, 0], armYaw: 0.9, extraLegs: [['leg1.001.L', 'leg1.001.R'], ['leg3.001.L', 'leg3.001.R']], armSwing: 0.3, armRaise: 0.25, legScale: 0.6, bodyScale: 0.3 }),
-    tailLift: 0, tailSway: 0, legSwing: 0.9,
-  },
-  frogaxon: {
-    Model: glb({ url: MODEL('xyz-048_Frogaxon_Art.glb'), height: 1.15, body: 'spine.002', head: 'Head.001', legs: ['thigh.L', 'thigh.R'], arms: ['shoulder.L', 'shoulder.R'], armSwing: 0.6, armRaise: 0.2, legScale: 0.7, bodyScale: 0.4 }),
-    tailLift: 0, tailSway: 0, legSwing: 0.85,
-  },
+  rat: { Model: voxel(ratVoxels), tailLift: 0.22, tailSway: 0.35, tailBase: -0.35, legSwing: 0.95 },
+  croc: { Model: voxel(crocVoxels), tailLift: 0.1, tailSway: 0.22, tailBase: -0.3, legSwing: 0.75 },
+  otter: { Model: voxel(otterVoxels), tailLift: 0.08, tailSway: 0.3, tailBase: -0.25, legSwing: 0.9 },
+  dog: { Model: voxel(dogVoxels), tailLift: 0.55, tailSway: 0.9, tailBase: 0.6, legSwing: 0.9 },
+  cat: { Model: voxel(catVoxels), tailLift: 0.35, tailSway: 0.4, tailBase: 0.7, legSwing: 0.95 },
+  parrot: { Model: voxel(parrotVoxels), wings: true, tailLift: 0.06, tailSway: 0.12, tailBase: -0.75, legSwing: 0.8 },
+  duck: { Model: voxel(duckVoxels), wings: true, tailLift: 0, tailSway: 0.5, tailBase: 0.5, legSwing: 0.85 },
+  penguin: { Model: voxel(penguinVoxels), wings: true, tailLift: 0, tailSway: 0.3, tailBase: -0.2, legSwing: 0.6 },
 };
 
 const SIDE = [1, -1] as const;

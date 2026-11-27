@@ -8,7 +8,7 @@ const watch = (page) => {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 };
-for (const id of ['xenguin', 'trirectankey', 'crabylon', 'frogaxon']) {
+for (const id of ['rat', 'croc', 'otter', 'dog', 'cat', 'parrot', 'duck', 'penguin']) {
   for (const [view, angle, anim] of [['front', 0, 'idle'], ['side', 70, 'run']]) {
     const page = await browser.newPage({ viewport: { width: 700, height: 700 } });
     watch(page);

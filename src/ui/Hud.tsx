@@ -1,45 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
-import { JUNGLE_LEVEL as LEVEL } from '../game/level';
 import { inputManager, type VirtualButton } from '../game/input/InputManager';
 import { useGame } from '../game/state/gameStore';
-import { formatTime } from './common';
+import { useStats } from '../game/state/statsStore';
+import { formatDistance, formatTime } from './common';
 import { Icon } from './icons';
-
-const SECTION_TICKS = LEVEL.sections.slice(1).map((s) => (s.startX - LEVEL.start.x) / (LEVEL.goal.x - LEVEL.start.x));
 
 export function Hud({ touch }: { touch: boolean }) {
   const hud = useGame((s) => s.hud);
   const pause = useGame((s) => s.pause);
+  const best = useStats((s) => s.stats.bestDistance);
   const danger = hud.chaseGap === null ? 0 : Math.max(0, Math.min(1, 1 - (hud.chaseGap - 3) / 10));
   return (
     <div className={`hud ${touch ? 'has-touch' : ''}`}>
       <div className="danger-edge" style={{ opacity: danger }} />
       <div className="hud-top">
-        <div className="hud-group">
-          <div className="chip">
-            <Icon.Timer />
+        <div className="hud-score">
+          <b>{formatDistance(hud.distance)}</b>
+          <span>
             {formatTime(hud.time)}
-          </div>
-          <div className="chip">
-            <Icon.Distance />
-            {hud.distance} m
-          </div>
+            {best > 0 && <> · Best {formatDistance(best)}</>}
+          </span>
         </div>
-        <div className="hud-group" style={{ justifyContent: 'flex-end' }}>
-          <button className="pause-btn" onClick={pause} aria-label="Pause">
-            <Icon.Pause />
-          </button>
-        </div>
-      </div>
-
-      <div className="progress" title="Level progress">
-        <div className="fill" style={{ width: `${hud.progress * 100}%` }} />
-        {SECTION_TICKS.map((t) => (
-          <div key={t} className="tick" style={{ left: `${t * 100}%` }} />
-        ))}
-        {hud.chaseProgress !== null && hud.chaseProgress > 0 && <div className="chaser" style={{ left: `${hud.chaseProgress * 100}%` }} />}
-        <div className="me" style={{ left: `${hud.progress * 100}%` }} />
-        <div className="goal">🏆</div>
+        <button className="pause-btn" onClick={pause} aria-label="Pause">
+          <Icon.Pause />
+        </button>
       </div>
     </div>
   );

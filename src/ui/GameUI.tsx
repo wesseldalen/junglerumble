@@ -35,8 +35,7 @@ export function GameUI() {
       {phase === 'menu' && overlay === 'none' && <MainMenu />}
       {phase === 'select' && <CharacterSelect />}
       {phase === 'paused' && overlay === 'none' && <PauseMenu />}
-      {phase === 'gameover' && <ResultScreen won={false} />}
-      {phase === 'victory' && <ResultScreen won />}
+      {(phase === 'gameover' || phase === 'victory') && <ResultScreen />}
 
       {overlay === 'settings' && <SettingsPanel onClose={close} inGame={inRun} />}
       {overlay === 'howto' && <HowToPlayPanel onClose={close} />}

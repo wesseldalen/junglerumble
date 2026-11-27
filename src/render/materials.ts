@@ -84,9 +84,9 @@ export function createSwayMaterial(opts: { flat?: boolean; side?: THREE.Side } =
         '#include <begin_vertex>',
         `#include <begin_vertex>
         float wPhase = uWind * 1.3 + position.x * 0.35 + position.z * 0.21;
-        transformed.x += sin(wPhase) * sway * 0.16;
-        transformed.z += cos(wPhase * 0.8) * sway * 0.1;
-        transformed.y += sin(wPhase * 1.7) * sway * 0.04;`,
+        transformed.x += sin(wPhase) * sway * 0.05;
+        transformed.z += cos(wPhase * 0.8) * sway * 0.03;
+        transformed.y += sin(wPhase * 1.7) * sway * 0.01;`,
       );
   };
   return m;

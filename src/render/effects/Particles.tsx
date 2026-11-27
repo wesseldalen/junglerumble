@@ -125,11 +125,16 @@ export function ParticleRenderer() {
       fragmentShader: /* glsl */ `
         uniform sampler2D uMap; varying vec3 vColor; varying float vAlpha; varying float vAdd;
         void main() {
-          vec4 t = texture2D(uMap, gl_PointCoord);
-          // Solid particles get a crisper, opaque core; additive ones stay soft and glowy.
-          float a = vAdd > 0.5 ? t.a : smoothstep(0.15, 0.55, t.a);
-          if (a < 0.02) discard;
-          gl_FragColor = vec4(vColor, a * vAlpha);
+          // Solid particles are little blocks (lit top, shaded bottom edge); additive ones stay soft and glowy.
+          if (vAdd > 0.5) {
+            vec4 t = texture2D(uMap, gl_PointCoord);
+            if (t.a < 0.02) discard;
+            gl_FragColor = vec4(vColor, t.a * vAlpha);
+            return;
+          }
+          vec2 p = gl_PointCoord;
+          float k = p.y < 0.22 ? 1.18 : p.y > 0.78 || p.x > 0.8 ? 0.78 : 1.0;
+          gl_FragColor = vec4(vColor * k, vAlpha);
         }`,
       transparent: true,
       depthWrite: false,

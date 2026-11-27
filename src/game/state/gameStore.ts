@@ -7,8 +7,6 @@ export type Overlay = 'none' | 'settings' | 'howto' | 'stats';
 export interface HudState {
   time: number;
   distance: number;
-  progress: number;
-  chaseProgress: number | null;
   chaseGap: number | null;
   sectionIndex: number;
 }
@@ -27,8 +25,6 @@ export interface Banner {
 const EMPTY_HUD: HudState = {
   time: 0,
   distance: 0,
-  progress: 0,
-  chaseProgress: null,
   chaseGap: null,
   sectionIndex: 0,
 };

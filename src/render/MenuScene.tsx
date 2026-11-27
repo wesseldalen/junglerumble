@@ -1,23 +1,24 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
-import * as THREE from 'three';
 import { audio } from '../audio/AudioEngine';
 import { CHARACTERS, type CharacterId } from '../game/characters';
 import { GameSimulation } from '../game/GameSimulation';
-import type { LevelDef } from '../game/level/types';
+import { EndlessGenerator } from '../game/level/endless';
 import { useGame } from '../game/state/gameStore';
 import { useSettings } from '../game/state/settingsStore';
+import { applyOrthoView, placeCamera } from './camera/CameraRig';
 import { CharacterModel } from './characters/CharacterModel';
 import type { CharacterPose } from './characters/types';
 import { fx } from './effects/Particles';
 import { PlatformViews } from './entities/PlatformViews';
-import { LevelProps } from './entities/Props';
 
-const LINEUP_X = [2.3, 4.5, 6.7, 8.9];
-const LINEUP_CENTER = 5.6;
+/** Line-up spots for character select, left to right in the same order as the cards. */
+const LINEUP_SPACING = 1.65;
+const LINEUP_X = CHARACTERS.map((_, i) => 0.6 + i * LINEUP_SPACING);
+const LINEUP_CENTER = (LINEUP_X[0] + LINEUP_X[LINEUP_X.length - 1]) / 2;
 
 function makePose(x: number, facing: 1 | -1, front = false): CharacterPose {
-  return { x, y: 0, vx: 0, vy: 0, grounded: true, anim: 'idle', animTime: 0, facing, sprinting: false, shadowY: 0, front };
+  return { x, y: 0, vx: 0, vy: 0, grounded: true, anim: 'idle', animTime: 0, facing, sprinting: false, shadowY: null, front };
 }
 
 /** One character in the select line-up: hops while selected, clickable. */
@@ -34,7 +35,7 @@ function LineupCharacter({ id, x }: { id: CharacterId; x: number }) {
       p.animTime = 0;
     }
     p.animTime += dt;
-    if (selected && !wasSelected.current) fx.emit('sparkle', x, 1.2, 0, 16, { speedMul: 0.8 });
+    if (selected && !wasSelected.current) fx.emit('sparkle', x, 1.2, 0, 10, { speedMul: 0.6 });
     wasSelected.current = selected;
   });
   return (
@@ -51,7 +52,6 @@ function LineupCharacter({ id, x }: { id: CharacterId; x: number }) {
       onPointerOut={() => (document.body.style.cursor = '')}
     >
       <CharacterModel id={id} source={() => pose.current} />
-      {/* Generous invisible hit area */}
       <mesh position={[x, 0.75, 0]} visible={false}>
         <boxGeometry args={[1.4, 1.6, 1.2]} />
       </mesh>
@@ -59,16 +59,19 @@ function LineupCharacter({ id, x }: { id: CharacterId; x: number }) {
   );
 }
 
-/** Living backdrop for the menus: your runner at the jungle entrance, or the whole line-up. */
-export function MenuScene({ level }: { level: LevelDef }) {
-  const sim = useMemo(() => new GameSimulation(level, { chase: false }), [level]);
-  const { camera, size } = useThree();
+/**
+ * Living 2D backdrop for the menus: your runner idling at the start of the jungle (to the
+ * right of the menu), or the whole line-up for character select. The camera glides and zooms
+ * between the two framings and otherwise holds perfectly still.
+ */
+export function MenuScene() {
+  const sim = useMemo(() => new GameSimulation(new EndlessGenerator(2024).level, { chase: false }), []);
+  const { camera, size, gl } = useThree();
   const selecting = useGame((s) => s.phase === 'select');
   const character = useSettings((s) => s.character);
   const t = useRef(0);
-  const look = useRef(new THREE.Vector3(3.6, 1.8, 0));
-  const pos = useRef(new THREE.Vector3(3.2, 2.2, 27));
-  const pose = useRef(makePose(7.5, -1));
+  const view = useRef({ x: 3, y: 2.6, h: 9 });
+  const pose = useRef(makePose(6.5, -1));
 
   useEffect(() => {
     audio.setMusic('menu');
@@ -82,31 +85,28 @@ export function MenuScene({ level }: { level: LevelDef }) {
     t.current += dt;
     const time = t.current;
     const p = pose.current;
-    // Every 7s the runner does a little celebratory hop routine.
+    // Every 7s the runner does a little celebratory hop.
     const cycle = time % 7;
-    const celebrating = cycle > 5;
+    const celebrating = cycle > 5.6;
     p.anim = celebrating ? 'victory' : 'idle';
-    p.animTime = celebrating ? cycle - 5 : cycle;
-    p.facing = Math.floor(time / 7) % 2 ? 1 : -1;
+    p.animTime = celebrating ? cycle - 5.6 : cycle;
 
-    // Glide the camera between the menu framing and the line-up framing.
+    // Menu: runner sits right of centre (the menu is on the left). Select: centred line-up, closer.
     const aspect = size.width / size.height;
-    const lineupDist = Math.max(17, 6.4 / (Math.tan(THREE.MathUtils.degToRad(10)) * aspect));
-    const targetPos = selecting
-      ? new THREE.Vector3(LINEUP_CENTER, 1.6, lineupDist)
-      : new THREE.Vector3(3.2 + Math.sin(time * 0.15) * 1.2, 2.2 + Math.sin(time * 0.21) * 0.2, 27);
-    const targetLook = selecting ? new THREE.Vector3(LINEUP_CENTER, 1.3, 0) : new THREE.Vector3(3.6 + Math.sin(time * 0.15) * 0.8, 1.8, 0);
-    const k = 1 - Math.exp(-dt * 3);
-    pos.current.lerp(targetPos, k);
-    look.current.lerp(targetLook, k);
-    camera.position.copy(pos.current);
-    camera.lookAt(look.current);
+    // Select: feet sit ~70% down the screen, above the cards. Menu: runner at ~65% across, low on screen.
+    const target = selecting ? { x: LINEUP_CENTER, y: 1.9, h: Math.max(8, 16 / aspect) } : { x: 6.5 - 0.15 * 11 * aspect, y: 3.8, h: 11 };
+    const v = view.current;
+    const k = 1 - Math.exp(-dt * 4);
+    v.x += (target.x - v.x) * k;
+    v.y += (target.y - v.y) * k;
+    v.h += (target.h - v.h) * k;
+    const px = applyOrthoView(camera, size, gl.getPixelRatio(), v.h);
+    placeCamera(camera, v.x, v.y, px);
   });
 
   return (
     <>
       <PlatformViews sim={sim} />
-      <LevelProps level={level} sim={null} />
       {selecting ? (
         CHARACTERS.map((c, i) => <LineupCharacter key={c.id} id={c.id} x={LINEUP_X[i]} />)
       ) : (

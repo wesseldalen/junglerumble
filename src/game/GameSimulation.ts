@@ -1,4 +1,5 @@
 import { CHASE, PLAYER } from './config';
+import type { EndlessGenerator, LevelChunk } from './level/endless';
 import type { LevelDef } from './level/types';
 import type { PhysicsAdapter } from './physics/PhysicsAdapter';
 import { createEnemyRuntime, updateEnemies } from './systems/enemySystem';
@@ -20,7 +21,13 @@ import {
 
 export interface SimulationOptions {
   chase: boolean;
+  /** Endless mode: generates the level ahead of the players and forgets it behind them. */
+  generator?: EndlessGenerator;
 }
+
+/** How far ahead of the leading player the level is generated, and kept behind the last one. */
+const GENERATE_AHEAD = 70;
+const KEEP_BEHIND = 45;
 
 export type GameEventListener = (event: GameEvent, sim: GameSimulation) => void;
 
@@ -45,10 +52,12 @@ export class GameSimulation {
   status: GameStatus = 'running';
 
   readonly players = new Map<string, PlayerState>();
-  readonly platforms: PlatformRuntime[];
+  platforms: PlatformRuntime[];
   readonly platformById = new Map<string, PlatformRuntime>();
-  readonly enemies: EnemyRuntime[];
-  readonly hazards: HazardRuntime[];
+  enemies: EnemyRuntime[];
+  hazards: HazardRuntime[];
+  /** Bumped whenever platforms, enemies or hazards are added or removed (renderers re-sync). */
+  worldVersion = 0;
   readonly chase: ChaseState;
 
   private readonly inputs = new Map<string, InputState>();
@@ -142,7 +151,52 @@ export class GameSimulation {
       this.updateProgress(p);
     }
     this.updateStatus();
+    this.streamWorld();
     this.flush();
+  }
+
+  /** Adds a generated chunk to the running world. */
+  addChunk(c: LevelChunk) {
+    for (const def of c.platforms) {
+      const p = createPlatformRuntime(def);
+      this.platforms.push(p);
+      this.platformById.set(def.id, p);
+      this.physics?.addPlatform(def);
+    }
+    this.enemies.push(...c.enemies.map(createEnemyRuntime));
+    this.hazards.push(...c.hazards.map(createHazardRuntime));
+    this.worldVersion++;
+  }
+
+  /** Endless mode: generate ahead of the leader, drop everything far behind the last player. */
+  private streamWorld() {
+    const gen = this.options.generator;
+    if (!gen) return;
+    let lead = -Infinity;
+    let tail = Infinity;
+    for (const p of this.players.values()) {
+      lead = Math.max(lead, p.position.x);
+      tail = Math.min(tail, p.position.x);
+    }
+    if (!Number.isFinite(lead)) return;
+    if (gen.generatedTo < lead + GENERATE_AHEAD) this.addChunk(gen.extendTo(lead + GENERATE_AHEAD + 30));
+    const cut = tail - KEEP_BEHIND;
+    const old = (x: number, w = 0) => x + w / 2 < cut;
+    if (this.platforms.length && old(this.platforms[0].def.x, this.platforms[0].def.w)) {
+      const gone = this.platforms.filter((p) => old(p.def.x, p.def.w));
+      for (const p of gone) {
+        this.physics?.removePlatform(p.def.id);
+        this.platformById.delete(p.def.id);
+      }
+      this.platforms = this.platforms.filter((p) => !old(p.def.x, p.def.w));
+      this.enemies = this.enemies.filter((e) => !old(e.def.maxX ?? e.def.x) || e.x > cut);
+      this.hazards = this.hazards.filter((h) => !old(h.def.x, h.def.w ?? 0));
+      const lvl = this.level;
+      lvl.platforms.splice(0, lvl.platforms.length, ...lvl.platforms.filter((d) => !old(d.x, d.w)));
+      lvl.enemies.splice(0, lvl.enemies.length, ...lvl.enemies.filter((d) => !old(d.maxX ?? d.x)));
+      lvl.hazards.splice(0, lvl.hazards.length, ...lvl.hazards.filter((d) => !old(d.x, d.w ?? 0)));
+      this.worldVersion++;
+    }
   }
 
   private updateProgress(p: PlayerState) {

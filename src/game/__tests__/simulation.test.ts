@@ -1,24 +1,18 @@
-import RAPIER from '@dimforge/rapier3d-compat';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { PLAYER } from '../config';
 import { GameSimulation, LOCAL_PLAYER_ID } from '../GameSimulation';
 import { LevelBuilder } from '../level/LevelBuilder';
-import { createJungleLevel } from '../level/jungleLevel';
+import { EndlessGenerator } from '../level/endless';
 import type { LevelDef } from '../level/types';
-import { RapierPhysics } from '../physics/RapierPhysics';
+import { SimplePhysics } from '../physics/SimplePhysics';
 import type { GameEvent, InputState } from '../types';
 import { createAutopilot } from './autopilot';
 
 const DT = 1 / 60;
 
-beforeAll(async () => {
-  await RAPIER.init();
-});
-
 function makeSim(level: LevelDef, chase = false) {
-  const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
   const sim = new GameSimulation(level, { chase });
-  sim.attachPhysics(new RapierPhysics(RAPIER, world));
+  sim.attachPhysics(new SimplePhysics());
   const player = sim.addPlayer(LOCAL_PLAYER_ID);
   const events: GameEvent[] = [];
   sim.on((e) => events.push(e));
@@ -37,10 +31,9 @@ function makeSim(level: LevelDef, chase = false) {
       });
       prevJump = jump;
       sim.step(DT);
-      world.step();
     }
   };
-  return { sim, player, events, run, world };
+  return { sim, player, events, run };
 }
 
 function flatLevel(extra?: (b: LevelBuilder) => void) {
@@ -342,96 +335,69 @@ describe('rules', () => {
   });
 });
 
-describe('the jungle level', () => {
-  const level = createJungleLevel();
+describe('the endless level', () => {
+  it('starts on safe flat ground and has unique ids as it grows', () => {
+    const gen = new EndlessGenerator(7);
+    gen.extendTo(3000);
+    const ids = [...gen.level.platforms, ...gen.level.enemies, ...gen.level.hazards].map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(gen.generatedTo).toBeGreaterThanOrEqual(3000);
+    const start = gen.level.platforms[0];
+    expect(Math.abs(start.y + start.h / 2)).toBeLessThan(0.01);
+    expect(gen.level.sections.length).toBeGreaterThan(10);
+  });
 
-  it('has five sections in order covering the level', () => {
-    expect(level.sections.map((s) => s.theme)).toEqual(['entrance', 'mushroom', 'ruins', 'deep', 'canopy']);
-    for (let i = 1; i < level.sections.length; i++) {
-      expect(level.sections[i].startX).toBe(level.sections[i - 1].endX);
+  it('never leaves a gap wider than a plain running jump', () => {
+    const gen = new EndlessGenerator(3);
+    gen.extendTo(5000);
+    // Moving platforms cover their whole travel range.
+    const spans = gen.level.platforms
+      .map((p) => {
+        const dx = p.behavior.type === 'moving' ? p.behavior.dx : 0;
+        return { left: p.x - p.w / 2 + Math.min(0, dx), right: p.x + p.w / 2 + Math.max(0, dx) };
+      })
+      .sort((a, b) => a.left - b.left);
+    let reach = spans[0].right;
+    for (const s of spans.slice(1)) {
+      if (s.left > reach) expect(s.left - reach, `gap at ${reach.toFixed(1)}`).toBeLessThan(4.9);
+      reach = Math.max(reach, s.right);
     }
   });
 
-  it('has unique ids and a standing spot for the start and goal', () => {
-    const ids = [...level.platforms, ...level.enemies, ...level.hazards].map((e) => e.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    const under = (x: number, y: number) =>
-      level.platforms.some((p) => Math.abs(p.x - x) < p.w / 2 && Math.abs(p.y + p.h / 2 - y) < 0.01);
-    expect(under(level.start.x, 0)).toBe(true);
-    expect(under(level.goal.x, level.goal.y)).toBe(true);
-  });
-
-  it('runs a full simulation of the level without errors', () => {
-    const { sim, player, run } = makeSim(level, true);
-    run(2);
-    expect(player.isGrounded).toBe(true);
-    run(20, { right: true, sprint: true, jump: false });
-    expect(Number.isFinite(player.position.x)).toBe(true);
-    expect(sim.time).toBeGreaterThan(0);
+  it('streams the world: generates ahead and forgets what is far behind', () => {
+    const gen = new EndlessGenerator(11);
+    const sim = new GameSimulation(gen.level, { chase: false, generator: gen });
+    sim.attachPhysics(new SimplePhysics());
+    const p = sim.addPlayer(LOCAL_PLAYER_ID);
+    sim.step(DT);
+    expect(gen.generatedTo).toBeGreaterThan(60);
+    // Teleport far ahead: the world follows.
+    p.position.x = 400;
+    sim.step(DT);
+    expect(gen.generatedTo).toBeGreaterThan(470);
+    expect(sim.platforms.every((q) => q.def.x + q.def.w / 2 > 400 - 60)).toBe(true);
   });
 });
 
-describe('the whole level can be beaten by a reflex bot', () => {
-  it.each([false, true])('reaches the Canopy Shrine (bramble: %s)', (chase) => {
-    const level = createJungleLevel();
-    const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
-    const sim = new GameSimulation(level, { chase });
-    sim.attachPhysics(new RapierPhysics(RAPIER, world));
+describe('the endless level can be run by a reflex bot', () => {
+  it.each([1, 2, 3, 4, 5, 6])('survives the first 1500 m (seed %s)', (seed) => {
+    const gen = new EndlessGenerator(seed);
+    const sim = new GameSimulation(gen.level, { chase: false, generator: gen });
+    sim.attachPhysics(new SimplePhysics());
     const p = sim.addPlayer(LOCAL_PLAYER_ID);
-    const plat = (left: number) => sim.platforms.find((q) => Math.abs(q.def.x - q.def.w / 2 - left) < 0.05)!;
-    const off = (left: number) => {
-      const q = plat(left);
-      return { x: q.x - q.def.x, y: q.y - q.def.y };
-    };
-    const haz = (x: number) => sim.hazards.find((h) => Math.abs(h.def.x - x) < 0.05)!;
-    const enemy = (type: string) => sim.enemies.find((e) => e.def.type === type)!;
-    const bot = createAutopilot([
-      { atX: 113, until: () => off(120).x < -4.4 },
-      { atX: 115.5, until: () => off(120).x > 4.4 },
-      { atX: 167.6, until: () => off(169).y < 0.15 },
-      { atX: 169.6, until: () => off(169).y > 4.9 },
-      { atX: 248, until: () => haz(253.2).angle > 0.41 && haz(253.2).angle < 0.6 && Math.cos(sim.worldTime * (2 * Math.PI) / 3.6) > 0 },
-      { atX: 280, until: () => haz(283.5).state === 'rise' && haz(283.5).y > 6.6 },
-      { atX: 285.6, until: () => haz(288.4).state === 'rise' && haz(288.4).y > 6.6 },
-      { atX: 290.2, until: () => haz(293.9).darts.length === 0 && haz(293.9).timer > 0.55 && haz(293.9).timer < 0.9 },
-      { atX: 296.6, until: () => off(298.5).x < 0.3 },
-      { atX: 299, until: () => off(298.5).x > 4.1 },
-      { atX: 355.4, until: () => { const r = sim.enemies.find((e) => e.def.type === 'roller' && e.def.x === 372)!; const w = enemy('wasp'); return r.facing === 1 && r.x > 364 && r.x < 368 && w.x < 355 && w.facing === -1; } },
-      { atX: 377.2, until: () => enemy('snapjaw').state === 'hidden' && enemy('snapjaw').timer < 0.2 },
-      { atX: 429, until: () => off(432).y < 0.15 },
-      { atX: 432.5, until: () => off(432).y > 2.85 && off(438).x < 0.4 },
-      { atX: 438.6, until: () => off(438).x > 4.6 },
-    ]);
+    const bot = createAutopilot([]);
     let prevJump = false;
     let trace = '';
-    for (let i = 0; i < 60 * 240 && sim.status === 'running'; i++) {
+    for (let i = 0; i < 60 * 500 && sim.status === 'running' && p.position.x < 1500; i++) {
       const input = bot(sim, p);
       input.jumpPressed = input.jump && !prevJump;
       prevJump = input.jump;
       sim.setInput(LOCAL_PLAYER_ID, input);
       sim.step(DT);
-      world.step();
       if (i % 120 === 0) trace += ` ${p.position.x.toFixed(0)}`;
     }
     const where = `x=${p.position.x.toFixed(2)} y=${p.position.y.toFixed(2)} cause=${p.eliminatedBy} t=${sim.time.toFixed(1)} trace:${trace}`;
-    console.log(`bot finished=${sim.status} chase=${chase} time=${sim.time.toFixed(1)}s ${where}`);
-    expect(sim.status, where).toBe('victory');
-    expect(sim.time).toBeLessThan(240);
-  });
-});
-
-describe('section spawn points', () => {
-  it('every ?section=N spawn lands safely on ground', async () => {
-    const { levelForUrl } = await import('../level');
-    const base = createJungleLevel();
-    for (let n = 2; n <= 5; n++) {
-      (globalThis as { window?: unknown }).window = { location: { search: `?section=${n}` } };
-      const level = levelForUrl(base);
-      const { player, run } = makeSim(level);
-      run(1);
-      expect(player.isAlive, `section ${n}`).toBe(true);
-      expect(player.isGrounded, `section ${n}`).toBe(true);
-    }
-    delete (globalThis as { window?: unknown }).window;
+    expect(p.isAlive, where).toBe(true);
+    expect(p.position.x, where).toBeGreaterThanOrEqual(1500);
   });
 });

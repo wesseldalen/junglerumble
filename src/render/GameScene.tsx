@@ -1,14 +1,12 @@
 import { useFrame } from '@react-three/fiber';
-import { Physics, useBeforePhysicsStep, useRapier } from '@react-three/rapier';
-import type RAPIER from '@dimforge/rapier3d-compat';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { audio } from '../audio/AudioEngine';
 import { PLAYER } from '../game/config';
 import { GameSimulation, LOCAL_PLAYER_ID, distanceOf } from '../game/GameSimulation';
 import { inputManager } from '../game/input/InputManager';
-import type { LevelDef } from '../game/level/types';
+import { EndlessGenerator } from '../game/level/endless';
 import { clamp } from '../game/math';
-import { RapierPhysics } from '../game/physics/RapierPhysics';
+import { SimplePhysics } from '../game/physics/SimplePhysics';
 import { useGame } from '../game/state/gameStore';
 import { useSettings } from '../game/state/settingsStore';
 import { useStats } from '../game/state/statsStore';
@@ -16,55 +14,37 @@ import type { GameEvent, PlayerState } from '../game/types';
 import { CameraRig, cameraShake, type CameraTarget } from './camera/CameraRig';
 import { fx } from './effects/Particles';
 import { Bramble } from './entities/Bramble';
-import { LevelProps } from './entities/Props';
 import { EnemyViews } from './entities/EnemyViews';
 import { HazardViews } from './entities/HazardViews';
 import { PlatformViews } from './entities/PlatformViews';
 import { CharacterModel } from './characters/CharacterModel';
+import { Voxelize } from './voxel/voxelize';
 import type { CharacterPose } from './characters/types';
 
-/**
- * Advances the simulation inside @react-three/rapier's step loop (which also handles WASM
- * loading and pausing).
- *
- * The game owns a dedicated Rapier world, created and freed in the same effect as everything
- * placed in it. Building bodies imperatively inside the <Physics> world is unsafe: that world
- * is freed and lazily recreated when its effects re-run (React StrictMode, Suspense), leaving
- * our bodies and character controller pointing at freed memory.
- */
+/** Advances the simulation once per rendered frame (paused while the game is paused). */
 function SimulationRunner({ sim }: { sim: GameSimulation }) {
-  const { rapier } = useRapier();
-  const world = useRef<RAPIER.World | null>(null);
   const last = useRef<number | null>(null);
+  const paused = useRef(false);
 
   useEffect(() => {
-    const R = rapier as unknown as typeof RAPIER;
-    const w = new R.World({ x: 0, y: 0, z: 0 });
-    world.current = w;
-    sim.attachPhysics(new RapierPhysics(R, w));
-    return () => {
-      world.current = null;
-      sim.detachPhysics();
-      w.free();
-    };
-  }, [sim, rapier]);
+    sim.attachPhysics(new SimplePhysics());
+    return () => sim.detachPhysics();
+  }, [sim]);
 
-  useBeforePhysicsStep(() => {
-    const w = world.current;
-    if (!w || !sim.physics) return;
+  useFrame(() => {
+    if (paused.current || !sim.physics) return;
     const now = performance.now();
     // Clamp so a hitch or tab switch can never tunnel the player through the world.
     const dt = last.current === null ? 1 / 60 : clamp((now - last.current) / 1000, 1 / 240, 1 / 30);
     last.current = now;
     sim.setInput(LOCAL_PLAYER_ID, inputManager.sample());
     sim.step(dt);
-    w.timestep = dt;
-    w.step();
   });
 
   // Reset the clock whenever stepping pauses so resuming doesn't produce one huge step.
   const phase = useGame((s) => s.phase);
   useEffect(() => {
+    paused.current = phase === 'paused';
     last.current = null;
     if (phase === 'playing') inputManager.clearPresses();
   }, [phase]);
@@ -115,7 +95,7 @@ function useEventFeedback(sim: GameSimulation) {
     const endRun = (won: boolean) => {
       const p = local();
       if (!p) return;
-      const summary = { time: sim.time, won };
+      const summary = { time: sim.time, distance: distanceOf(p) };
       const flags = useStats.getState().record(summary);
       timers.push(
         window.setTimeout(() => {
@@ -212,15 +192,15 @@ function useEventFeedback(sim: GameSimulation) {
         case 'section': {
           const sec = sim.level.sections[e.index];
           audio.play('section');
-          audio.setIntensity(e.index);
-          game().showBanner(sec.name, `Section ${e.index + 1} of ${sim.level.sections.length}`);
+          audio.setIntensity(Math.min(4, e.index));
+          game().showBanner(sec.name, `Zone ${e.index + 1}`);
           break;
         }
       }
     };
     const off = sim.on(handle);
     audio.setIntensity(0);
-    game().showBanner(sim.level.sections[0].name, 'Run right · Survive the jungle');
+    game().showBanner(sim.level.sections[0].name, 'How far can you go?');
     return () => {
       off();
       timers.forEach((t) => window.clearTimeout(t));
@@ -240,12 +220,9 @@ function HudBridge({ sim }: { sim: GameSimulation }) {
     acc.current = 0;
     const gap = sim.chase.enabled && sim.chase.active ? p.position.x - sim.chase.x : null;
     if (sim.status === 'running') audio.setDanger(gap === null ? 0 : clamp(1 - (gap - 3) / 14, 0, 1));
-    const level = sim.level;
     useGame.getState().setHud({
       time: sim.time,
       distance: distanceOf(p),
-      progress: clamp((p.position.x - level.start.x) / (level.goal.x - level.start.x), 0, 1),
-      chaseProgress: sim.chase.enabled ? clamp((sim.chase.x - level.start.x) / (level.goal.x - level.start.x), 0, 1) : null,
       chaseGap: gap,
       sectionIndex: p.sectionIndex,
     });
@@ -253,17 +230,26 @@ function HudBridge({ sim }: { sim: GameSimulation }) {
   return null;
 }
 
-export function GameScene({ level }: { level: LevelDef }) {
+const newRunSeed = () => Math.floor(Math.random() * 1e9);
+
+export function GameScene() {
   const bramble = useSettings((s) => s.bramble);
   const character = useSettings((s) => s.character);
+  // Every run is a fresh endless jungle (seeded, so a seed could be shared later).
+  const [seed] = useState(newRunSeed);
   const sim = useMemo(() => {
-    const s = new GameSimulation(level, { chase: bramble });
+    const generator = new EndlessGenerator(seed);
+    const s = new GameSimulation(generator.level, { chase: bramble, generator });
     s.addPlayer(LOCAL_PLAYER_ID);
     return s;
     // Settings changes apply to the next run, not mid-run.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [level]);
-  const paused = useGame((s) => s.phase === 'paused');
+  }, []);
+  const level = sim.level;
+  // Dev-only handle for browser tests and debugging.
+  useEffect(() => {
+    if (import.meta.env.DEV) (window as unknown as { __sim?: GameSimulation }).__sim = sim;
+  }, [sim]);
   useEventFeedback(sim);
 
   useEffect(() => {
@@ -297,14 +283,17 @@ export function GameScene({ level }: { level: LevelDef }) {
 
   return (
     <>
-      <Physics timeStep="vary" paused={paused} gravity={[0, 0, 0]} colliders={false}>
-        <SimulationRunner sim={sim} />
-      </Physics>
+      <SimulationRunner sim={sim} />
       <HudBridge sim={sim} />
       <PlatformViews sim={sim} />
-      <EnemyViews sim={sim} />
-      <HazardViews sim={sim} />
-      <LevelProps level={level} sim={sim} />
+      {/* Enemies, hazards and props are modelled smooth, then rebuilt from blocks. */}
+      {/* Creatures get chunky blocks (strongly pixelated); hazards a little finer. */}
+      <Voxelize size={0.13}>
+        <EnemyViews sim={sim} />
+      </Voxelize>
+      <Voxelize size={0.09}>
+        <HazardViews sim={sim} />
+      </Voxelize>
       <Bramble sim={sim} />
       <CharacterModel id={character} source={poseSource} />
       <CameraRig target={cameraSource} minX={level.sections[0].startX + 6} />

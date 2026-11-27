@@ -2,28 +2,27 @@ import { create } from 'zustand';
 import { loadJSON, saveJSON } from './storage';
 
 export interface PersonalStats {
+  bestDistance: number;
   longestSurvival: number;
-  fastestFinish: number | null;
   totalRuns: number;
-  wins: number;
+  totalDistance: number;
 }
 
 export interface RunSummary {
   time: number;
-  won: boolean;
+  distance: number;
 }
 
 export interface RecordFlags {
-  survival: boolean;
-  finish: boolean;
+  distance: boolean;
 }
 
-const KEY = 'junglerumble.stats.v2';
+const KEY = 'junglerumble.stats.v3';
 const DEFAULTS: PersonalStats = {
+  bestDistance: 0,
   longestSurvival: 0,
-  fastestFinish: null,
   totalRuns: 0,
-  wins: 0,
+  totalDistance: 0,
 };
 
 interface StatsStore {
@@ -33,18 +32,15 @@ interface StatsStore {
 }
 
 export const useStats = create<StatsStore>((set, get) => ({
-  stats: loadJSON(KEY, DEFAULTS),
+  stats: { ...DEFAULTS, ...loadJSON(KEY, DEFAULTS) },
   record: (run) => {
     const prev = get().stats;
-    const flags: RecordFlags = {
-      survival: !run.won && run.time > prev.longestSurvival,
-      finish: run.won && (prev.fastestFinish === null || run.time < prev.fastestFinish),
-    };
+    const flags: RecordFlags = { distance: run.distance > prev.bestDistance };
     const next: PersonalStats = {
-      longestSurvival: run.won ? prev.longestSurvival : Math.max(prev.longestSurvival, run.time),
-      fastestFinish: flags.finish ? run.time : prev.fastestFinish,
+      bestDistance: Math.max(prev.bestDistance, run.distance),
+      longestSurvival: Math.max(prev.longestSurvival, run.time),
       totalRuns: prev.totalRuns + 1,
-      wins: prev.wins + (run.won ? 1 : 0),
+      totalDistance: prev.totalDistance + run.distance,
     };
     saveJSON(KEY, next);
     set({ stats: next });
