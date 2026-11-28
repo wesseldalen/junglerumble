@@ -74,7 +74,7 @@ npm run test:e2e -- http://localhost:5173 ./shots   # browser smoke test (uses i
   flapping wings), all animated by one shared procedural animator.
 - **UI:** smoked-glass panels, Space Grotesk and Inter type, one muted gold accent.
 
-## Online multiplayer
+## Online
 
 **Play online** on the main menu: create a lobby (you're the host) or join one with its 5-letter code
 or an invite link (`?room=CODE`). Up to 8 runners pick their animals and press Ready; the host
