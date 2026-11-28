@@ -274,6 +274,15 @@ body,
   font: 500 20px var(--font-display);
 }
 
+.menu-copyright {
+  position: absolute;
+  left: max(24px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--ink-faint);
+}
+
 /* ───────────── Character select ───────────── */
 .screen.select {
   justify-content: space-between;

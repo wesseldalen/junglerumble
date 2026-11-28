@@ -45,6 +45,7 @@ export function MainMenu() {
           </div>
         )}
       </div>
+      <footer className="menu-copyright">© {new Date().getFullYear()} BullShitStudios</footer>
     </div>
   );
 }
