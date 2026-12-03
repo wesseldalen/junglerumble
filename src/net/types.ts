@@ -96,6 +96,8 @@ export interface Snapshot {
   /** Bramble position. */
   c: number;
   p: Record<string, PlayerSnap>;
+  /** Collapsing platforms mid-cycle: platform id → world time (s) their collapse began. */
+  w?: Record<string, number>;
 }
 
 export interface InputMessage {

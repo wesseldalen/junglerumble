@@ -1,5 +1,6 @@
 import { onValue, ref, set } from 'firebase/database';
 import type { GameSimulation } from '../../game/GameSimulation';
+import { isCollapsible } from '../../game/systems/platformSystem';
 import { firebase } from '../firebase';
 import { encodePlayer, inputFromMessage } from '../protocol';
 import { publishResult, setStatus } from '../rooms';
@@ -128,6 +129,10 @@ export class HostAuthority {
       if (player) p[id] = encodePlayer(player, this.latest.get(id)?.s ?? 0);
     }
     const snap: Snapshot = { r: this.match.round, k: Math.round(now), t: Math.round(this.sim.time * 1000) / 1000, c: Math.round(this.sim.chase.x * 100) / 100, p };
+    // Collapses triggered by any runner, so every screen drops the same platforms.
+    const w: Record<string, number> = {};
+    for (const plat of this.sim.platforms) if (plat.phase !== 'idle' && isCollapsible(plat)) w[plat.def.id] = Math.round(plat.cycleStart * 1000) / 1000;
+    if (Object.keys(w).length) snap.w = w;
     void set(ref(firebase().db, `rooms/${this.code}/snap`), snap).catch(() => {});
   }
 

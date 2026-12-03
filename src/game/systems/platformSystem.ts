@@ -24,6 +24,7 @@ export function createPlatformRuntime(def: PlatformDef): PlatformRuntime {
     opacity: 1,
     drot: 0,
     angVel: 0,
+    cycleStart: -Infinity,
   };
 }
 
@@ -157,6 +158,7 @@ export function breakCrate(sim: GameSimulation, plat: PlatformRuntime) {
   plat.enabled = false;
   plat.opacity = 0;
   plat.timer = 0;
+  plat.cycleStart = sim.worldTime;
   sim.emit({ type: 'shatter', x: plat.x, y: plat.y, kind: 'crate' });
 }
 
@@ -180,6 +182,36 @@ export function onPlayerStand(sim: GameSimulation, player: PlayerState, plat: Pl
   } else if ((b.type === 'falling' || b.type === 'crumble') && plat.phase === 'idle') {
     plat.phase = 'triggered';
     plat.timer = 0;
+    plat.cycleStart = sim.worldTime;
     sim.emit({ type: 'platformTrigger', x: plat.x, y: plat.y });
   }
+}
+
+/** Whether a platform collapses or breaks (and so has state other screens must agree on). */
+export function isCollapsible(plat: PlatformRuntime) {
+  const t = plat.def.behavior.type;
+  return t === 'falling' || t === 'crumble' || t === 'breakable';
+}
+
+const CATCH_UP_DT = 1 / 60;
+
+/**
+ * Restarts a platform's collapse as if it began at world time `startedAt` (decided elsewhere, e.g.
+ * by the multiplayer host), then fast-forwards it to now so it lines up with that timeline.
+ */
+export function syncCollapse(sim: GameSimulation, plat: PlatformRuntime, startedAt: number) {
+  if (!isCollapsible(plat)) return;
+  plat.x = plat.def.x;
+  plat.y = plat.def.y;
+  plat.rot = 0;
+  plat.vy = 0;
+  plat.shake = 0;
+  plat.opacity = 1;
+  plat.enabled = true;
+  plat.phase = 'idle';
+  plat.timer = 0;
+  if (plat.def.behavior.type === 'breakable') breakCrate(sim, plat);
+  else plat.phase = 'triggered';
+  plat.cycleStart = startedAt;
+  for (let left = sim.worldTime - startedAt; left > 1e-6; left -= CATCH_UP_DT) updateCollapsing(sim, plat, Math.min(CATCH_UP_DT, left));
 }

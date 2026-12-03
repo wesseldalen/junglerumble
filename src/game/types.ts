@@ -102,6 +102,8 @@ export interface PlatformRuntime {
   drot: number;
   /** Seesaw angular velocity. */
   angVel: number;
+  /** World time when the current collapse (or crate break) began; -Infinity if never. */
+  cycleStart: number;
 }
 
 export interface EnemyRuntime {

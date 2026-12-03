@@ -1,5 +1,6 @@
 import { onValue, ref, set } from 'firebase/database';
 import type { GameSimulation } from '../../game/GameSimulation';
+import { syncCollapse } from '../../game/systems/platformSystem';
 import type { InputState, PlayerState } from '../../game/types';
 import { serverNow } from '../clock';
 import { firebase } from '../firebase';
@@ -14,6 +15,8 @@ const INPUT_HEARTBEAT_MS = 500;
 /** Prediction error (m) the client lets slide before easing towards the host's answer. */
 const RECONCILE_THRESHOLD = 0.6;
 const RECONCILE_SNAP = 5;
+/** How far (s) a platform's local collapse may start from the host's before it's re-synced. */
+const COLLAPSE_TOLERANCE = 0.25;
 
 /**
  * A non-host player's side of a round:
@@ -93,6 +96,7 @@ export class ClientSync {
     if (this.reconciled !== this.newest) {
       this.reconciled = this.newest;
       this.reconcile(this.newest);
+      this.syncPlatforms(this.newest);
     }
     // Ease any outstanding correction into the local runner.
     const me = this.sim.getPlayer(this.uid);
@@ -150,6 +154,17 @@ export class ClientSync {
         p.position.y = s.y;
         this.sim.forceEliminate(p, causeOf(s));
       }
+    }
+  }
+
+  /**
+   * Platforms other runners made collapse: remote runners don't move through this simulation, so
+   * their weight never triggers anything here. Follow the host's collapse timeline instead.
+   */
+  private syncPlatforms(snap: Snapshot) {
+    for (const [id, startedAt] of Object.entries(snap.w ?? {})) {
+      const plat = this.sim.platformById.get(id);
+      if (plat && Math.abs(plat.cycleStart - startedAt) > COLLAPSE_TOLERANCE) syncCollapse(this.sim, plat, startedAt);
     }
   }
 

@@ -5,6 +5,7 @@ import { LevelBuilder } from '../level/LevelBuilder';
 import { EndlessGenerator, FORK_RISE } from '../level/endless';
 import type { LevelDef } from '../level/types';
 import { SimplePhysics } from '../physics/SimplePhysics';
+import { syncCollapse } from '../systems/platformSystem';
 import type { GameEvent, InputState } from '../types';
 import { createAutopilot } from './autopilot';
 
@@ -191,6 +192,30 @@ describe('platforms', () => {
     expect(sim.platforms[0].phase).toBe('gone');
     expect(player.isAlive).toBe(false);
     expect(player.eliminatedBy).toBe('water');
+  });
+
+  it('a collapse decided elsewhere catches up to the same timeline', () => {
+    const level = () => {
+      const b = new LevelBuilder();
+      b.section('t', 'ruins', -20, 100);
+      b.crumble(-1.5, 1.5, 0);
+      return b.build({ name: 't', start: { x: 0, y: 1.2 }, goal: { x: 1000, y: 0 }, killY: -3.4, waterY: -3.6, length: 100 });
+    };
+    // The host's runner stands on the platform; on a client that runner is remote, so nothing
+    // triggers locally until the host's timeline is applied.
+    const host = makeSim(level());
+    const client = new GameSimulation(level(), { chase: false });
+    for (let i = 0; i < 18; i++) client.step(DT);
+    host.run(0.3);
+    expect(host.sim.platforms[0].phase).not.toBe('idle');
+    expect(client.platforms[0].phase).toBe('idle');
+    syncCollapse(client, client.platforms[0], host.sim.platforms[0].cycleStart);
+    for (let i = 0; i < 60; i++) {
+      host.run(DT);
+      client.step(DT);
+    }
+    expect(client.platforms[0].phase).toBe(host.sim.platforms[0].phase);
+    expect(client.platforms[0].enabled).toBe(host.sim.platforms[0].enabled);
   });
 });
 
