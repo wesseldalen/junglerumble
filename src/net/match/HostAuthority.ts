@@ -4,6 +4,7 @@ import { isCollapsible } from '../../game/systems/platformSystem';
 import { firebase } from '../firebase';
 import { encodePlayer, inputFromMessage } from '../protocol';
 import { publishResult, setStatus } from '../rooms';
+import { addRace } from '../series';
 import { useMp } from '../store';
 import type { InputMessage, MatchResult, MatchSetup, RankingEntry, Snapshot } from '../types';
 
@@ -111,7 +112,7 @@ export class HostAuthority {
     for (const id of ids) if (!ranking[id]) ranking[id] = { place: order.length + 1, distance: this.distance(id), time: 0, cause: 'disconnect' };
     // A solo round has no winner; otherwise the survivor, or whoever fell last.
     const winner = ids.length >= 2 ? (order[0] ?? null) : null;
-    return { round: this.match.round, winner, ranking, reason: 'finished' };
+    return { round: this.match.round, winner, ranking, reason: 'finished', race: this.match.race, standings: addRace(this.match.standings, ranking, this.match.roster) };
   }
 
   private distance(id: string) {

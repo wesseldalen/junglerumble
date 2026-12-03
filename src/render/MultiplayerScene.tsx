@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { audio } from '../audio/AudioEngine';
 import { PLAYER } from '../game/config';
 import { characterById, isCharacterId } from '../game/characters';
@@ -73,7 +73,9 @@ function followed(session: MatchSession): PlayerState | null {
 /** A multiplayer round: the shared world and every runner in it. */
 export function MultiplayerScene({ session }: { session: MatchSession }) {
   const sim = session.sim;
-  useEventFeedback(sim, { localId: session.uid, versus: true });
+  // Once you're out, effects are placed around the runner you're watching, not where you fell.
+  const viewpoint = useCallback(() => followed(session), [session]);
+  useEventFeedback(sim, { localId: session.uid, versus: true, viewpoint });
   useEffect(() => {
     fx.clear();
     inputManager.reset();

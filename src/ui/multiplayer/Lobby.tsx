@@ -3,6 +3,7 @@ import { characterById, isCharacterId } from '../../game/characters';
 import { inviteLink } from '../../net/roomCode';
 import { everyoneReady, leave, setReady, start, updateProfile } from '../../net/session';
 import { isHost, useMp } from '../../net/store';
+import { SERIES_RACES } from '../../net/series';
 import { MAX_PLAYERS } from '../../net/types';
 import { Btn } from '../common';
 import { AnimalBadge, CharacterPicker, ConnectionBadge, ErrorLine } from './parts';
@@ -109,7 +110,7 @@ export function Lobby() {
                 setStarting(false);
               }}
             >
-              {allReady ? 'Start game' : `Waiting for ${waitingFor} to ready up`}
+              {allReady ? `Start ${SERIES_RACES}-race series` : `Waiting for ${waitingFor} to ready up`}
             </Btn>
           ) : (
             <Btn variant={me?.ready ? 'ghost' : 'primary'} onClick={() => setReady(!me?.ready)} disabled={!me}>

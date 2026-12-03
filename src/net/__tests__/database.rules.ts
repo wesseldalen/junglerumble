@@ -137,6 +137,15 @@ describe('match control', () => {
     await assertSucceeds(update(ref(db('host'), `rooms/${CODE}`), { status: 'countdown', match: match() }));
   });
 
+  it('accepts series race and standings, in the expected shape', async () => {
+    await seed();
+    const m = ref(db('host'), `rooms/${CODE}/match`);
+    const standings = { host: { n: 'Host', c: 'rat', pts: 10, wins: 1, dist: 120 } };
+    await assertSucceeds(set(m, { ...match(), race: 2, standings }));
+    await assertFails(set(m, { ...match(), race: 6 }));
+    await assertFails(set(m, { ...match(), race: 2, standings: { host: { ...standings.host, bonus: 5 } } }));
+  });
+
   it('validates status transitions', async () => {
     await seed();
     const status = ref(db('host'), `rooms/${CODE}/status`);

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { characterById, isCharacterId } from '../../game/characters';
 import { useGame } from '../../game/state/gameStore';
 import { leave } from '../../net/session';
+import { WORLDS, worldForRace } from '../../game/level/worlds';
+import { SERIES_RACES } from '../../net/series';
 import { useMp } from '../../net/store';
 import { formatDistance, formatTime } from '../common';
 import { ConnectionBadge } from './parts';
@@ -45,6 +47,7 @@ function useRoundView() {
 export function MatchHud() {
   const hud = useGame((s) => s.hud);
   const { countdown, rows, spectating } = useRoundView();
+  const race = useMp((s) => s.match?.race ?? 1);
   const alive = rows.filter((r) => r.alive).length;
   const danger = hud.chaseGap === null ? 0 : Math.max(0, Math.min(1, 1 - (hud.chaseGap - 3) / 10));
   const count = Math.ceil(countdown);
@@ -57,6 +60,9 @@ export function MatchHud() {
         <div className="hud-score">
           <b>{formatDistance(hud.distance)}</b>
           <span>{formatTime(hud.time)}</span>
+          <span className="mp-race">
+            Race {race}/{SERIES_RACES} · {WORLDS[worldForRace(race)].name}
+          </span>
         </div>
         <div className="mp-hud-side">
           <ConnectionBadge />

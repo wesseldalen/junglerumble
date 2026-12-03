@@ -1,6 +1,7 @@
 import { createRng, type Rng } from '../math';
 import { LevelBuilder } from './LevelBuilder';
-import type { EnemyDef, HazardDef, LevelDef, PlatformDef, SectionDef, SectionTheme } from './types';
+import type { EnemyDef, HazardDef, LevelDef, PlatformDef, SectionDef } from './types';
+import { WORLDS, activeWorld, type WorldId } from './worlds';
 
 /**
  * Endless level generator. The run is an unlimited band of thin floating platforms over the
@@ -24,30 +25,17 @@ export interface LevelChunk {
 
 /** Every ZONE_LENGTH metres a new biome begins (name, palette, weather; purely cosmetic). */
 export const ZONE_LENGTH = 200;
-export const ZONES: { name: string; theme: SectionTheme }[] = [
-  { name: 'Green Hollow', theme: 'entrance' },
-  { name: 'Mushroom Glade', theme: 'mushroom' },
-  { name: 'Blossom Grove', theme: 'blossom' },
-  { name: 'Old Ruins', theme: 'ruins' },
-  { name: 'Amber Woods', theme: 'autumn' },
-  { name: 'Murky Swamp', theme: 'swamp' },
-  { name: 'Golden Savanna', theme: 'savanna' },
-  { name: 'High Canopy', theme: 'canopy' },
-  { name: 'Sunbaked Dunes', theme: 'desert' },
-  { name: 'Crystal Hollow', theme: 'crystal' },
-  { name: 'Deep Thicket', theme: 'deep' },
-  { name: 'Frost Peaks', theme: 'frost' },
-  { name: 'Ember Ridge', theme: 'volcano' },
-  { name: 'Moonlit Jungle', theme: 'night' },
-];
+/** The jungle's zones (the default world). */
+export const ZONES = WORLDS.jungle.zones;
 
 /** Index of the zone (not wrapped) that covers world position `x`. */
 export function zoneIndexAt(x: number) {
   return Math.max(0, Math.floor(x / ZONE_LENGTH));
 }
 
-export function zoneAt(index: number) {
-  return ZONES[index % ZONES.length];
+export function zoneAt(index: number, world: WorldId = activeWorld.id) {
+  const zones = WORLDS[world].zones;
+  return zones[index % zones.length];
 }
 
 /** Thickness of the thin floating platforms, logs and crumbling stones. */
@@ -96,10 +84,14 @@ export class EndlessGenerator {
   /** Cells of the current fork still to come (the low route stays flat under the high one). */
   private forkLeft = 0;
 
-  constructor(seed = 1) {
+  readonly world: WorldId;
+
+  constructor(seed = 1, world: WorldId = 'jungle') {
     this.rng = createRng(seed);
+    this.world = world;
     this.level = {
-      name: 'Endless Jungle',
+      name: WORLDS[world].name,
+      world,
       start: { x: START_X, y: 1.2 },
       goal: { x: Infinity, y: 0 },
       killY: -3.4,
@@ -112,7 +104,8 @@ export class EndlessGenerator {
     };
     // A safe, flat start (also the menu backdrop).
     const b = this.builder();
-    b.section(ZONES[0].name, ZONES[0].theme, -40, ZONE_LENGTH);
+    const first = zoneAt(0, world);
+    b.section(first.name, first.theme, -40, ZONE_LENGTH);
     b.ground(-40, 22, 0);
     this.generatedTo = 22;
     this.prevRight = 22;
@@ -138,13 +131,13 @@ export class EndlessGenerator {
   /** Generates pieces until `x` is covered and returns the new chunk. */
   extendTo(x: number): LevelChunk {
     const b = this.builder();
-    b.setTheme(zoneAt(this.zone).theme);
+    b.setTheme(zoneAt(this.zone, this.world).theme);
     while (this.generatedTo < x) {
       // New zone? (name + palette change, purely cosmetic)
       const nextZoneStart = (this.zone + 1) * ZONE_LENGTH;
       if (this.generatedTo >= nextZoneStart) {
         this.zone++;
-        const z = zoneAt(this.zone);
+        const z = zoneAt(this.zone, this.world);
         b.section(z.name, z.theme, nextZoneStart, nextZoneStart + ZONE_LENGTH);
       }
       this.band(b, this.difficulty(this.generatedTo));

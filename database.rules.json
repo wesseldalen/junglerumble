@@ -1,0 +1,110 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        // Any signed-in player who knows the code can see the room (codes are short-lived).
+        ".read": "auth != null",
+        // Create: the creator becomes host. Delete: the host, or anyone once the room is stale (6 h).
+        ".write": "auth != null && ((!data.exists() && newData.child('hostId').val() === auth.uid && newData.child('status').val() === 'lobby') || (data.exists() && !newData.exists() && (data.child('hostId').val() === auth.uid || data.child('createdAt').val() < now - 21600000)))",
+        ".validate": "$code.matches(/^[A-HJ-NP-Z2-9]{5}$/) && newData.hasChildren(['hostId', 'status', 'createdAt', 'maxPlayers'])",
+
+        "hostId": {
+          // The host may hand over to another player in the room. A player in the room may take
+          // over only when the host has disconnected or left.
+          ".write": "auth != null && data.exists() && newData.exists() && ((data.val() === auth.uid && data.parent().child('players').child(newData.val()).exists()) || (newData.val() === auth.uid && data.parent().child('players').child(auth.uid).exists() && (!data.parent().child('players').child(data.val()).exists() || data.parent().child('players').child(data.val()).child('connected').val() === false)))",
+          ".validate": "newData.isString() && newData.val().length <= 128"
+        },
+        "status": {
+          ".write": "auth != null && data.exists() && data.parent().child('hostId').val() === auth.uid",
+          ".validate": "newData.isString() && (!data.exists() ? newData.val() === 'lobby' : (newData.val() === data.val() || (data.val() === 'lobby' && newData.val() === 'countdown') || (data.val() === 'countdown' && (newData.val() === 'playing' || newData.val() === 'lobby')) || (data.val() === 'playing' && (newData.val() === 'results' || newData.val() === 'lobby')) || (data.val() === 'results' && (newData.val() === 'lobby' || newData.val() === 'countdown'))))"
+        },
+        "createdAt": { ".validate": "newData.isNumber() && newData.val() <= now && (!data.exists() || data.val() === newData.val())" },
+        "maxPlayers": { ".validate": "newData.val() === 8" },
+
+        // Eight numbered slots: claiming one is how a player joins, so capacity is enforced here.
+        "slots": {
+          "$slot": {
+            ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid && root.child('rooms').child($code).child('status').val() === 'lobby') || (data.val() === auth.uid && !newData.exists()) || (!newData.exists() && root.child('rooms').child($code).child('hostId').val() === auth.uid))",
+            ".validate": "$slot.matches(/^[0-7]$/) && newData.isString()"
+          }
+        },
+
+        "players": {
+          "$uid": {
+            // Only you write your own entry (the host may remove players who have gone).
+            // New entries only while the room is in its lobby (a returning player keeps theirs).
+            ".write": "auth != null && ((auth.uid === $uid && (data.exists() || root.child('rooms').child($code).child('status').val() === 'lobby')) || (!newData.exists() && root.child('rooms').child($code).child('hostId').val() === auth.uid))",
+            // Your entry must point at the slot you hold.
+            ".validate": "newData.hasChildren(['name', 'character', 'ready', 'connected', 'slot']) && newData.parent().parent().child('slots').child(newData.child('slot').val() + '').val() === $uid",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
+            "character": { ".validate": "newData.isString() && newData.val().matches(/^(rat|croc|otter|dog|cat|parrot|duck|penguin|chicken|chameleon|fox)$/)" },
+            "ready": { ".validate": "newData.isBoolean()" },
+            "connected": { ".validate": "newData.isBoolean()" },
+            "slot": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 7 && newData.val() % 1 === 0" },
+            "joinedAt": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        // Slow-changing match setup, written by the host when it starts a round.
+        "match": {
+          ".write": "auth != null && root.child('rooms').child($code).child('hostId').val() === auth.uid",
+          ".validate": "newData.hasChildren(['round', 'seed', 'startAt', 'roster'])",
+          "round": { ".validate": "newData.isNumber() && newData.val() >= 1" },
+          "seed": { ".validate": "newData.isNumber()" },
+          "startAt": { ".validate": "newData.isNumber() && newData.val() < now + 60000" },
+          "roster": {
+            "$uid": {
+              ".validate": "newData.hasChildren(['n', 'c', 's']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 16 && newData.child('s').isNumber()",
+              "$other": { ".validate": "$other === 'n' || $other === 'c' || $other === 's'" }
+            }
+          },
+          // Race number within the series, and the series standings before this race.
+          "race": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0" },
+          "standings": {
+            "$uid": {
+              ".validate": "newData.hasChildren(['n', 'c', 'pts', 'wins', 'dist']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 16 && newData.child('pts').isNumber() && newData.child('wins').isNumber() && newData.child('dist').isNumber()",
+              "$other": { ".validate": "$other === 'n' || $other === 'c' || $other === 'pts' || $other === 'wins' || $other === 'dist'" }
+            }
+          },
+          "$other": { ".validate": false }
+        },
+
+        // Authoritative state, published only by the host (~12 times a second).
+        "snap": {
+          ".write": "auth != null && root.child('rooms').child($code).child('hostId').val() === auth.uid",
+          ".validate": "newData.hasChildren(['k', 't', 'r']) && newData.child('k').isNumber() && newData.child('t').isNumber() && newData.child('r').isNumber()",
+          "p": {
+            "$uid": {
+              ".validate": "newData.hasChildren(['x', 'y', 'f']) && newData.child('x').isNumber() && newData.child('y').isNumber() && newData.child('f').isNumber()"
+            }
+          }
+        },
+
+        // Match results: only the host's simulation decides them, never a client's claim.
+        "result": {
+          ".write": "auth != null && root.child('rooms').child($code).child('hostId').val() === auth.uid",
+          ".validate": "newData.hasChildren(['round', 'ranking'])"
+        },
+
+        // Each player's control inputs, sent to the host. Small and frequent, kept apart from
+        // the lobby data so lobby listeners never see this traffic.
+        "inputs": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('rooms').child($code).child('players').child($uid).exists())",
+            ".validate": "newData.hasChildren(['r', 's', 'b', 'j'])",
+            "r": { ".validate": "newData.isNumber()" },
+            "s": { ".validate": "newData.isNumber()" },
+            "b": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 15" },
+            "j": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

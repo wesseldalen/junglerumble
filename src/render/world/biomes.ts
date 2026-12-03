@@ -55,6 +55,9 @@ const E = {
   flake: ['#..#..#', '.#.#.#.', '..###..', '#######', '..###..', '.#.#.#.', '#..#..#'],
   flame: ['...#...', '..##...', '..###..', '.####..', '.#####.', '##.####', '.#####.'],
   moon: ['..###..', '.##....', '##.....', '##.....', '##.....', '.##....', '..###..'],
+  planet: ['..###..', '.#####.', '#######', '#.###.#', '#######', '.#####.', '..###..'],
+  tusk: ['.......', '#......', '#......', '.#.....', '..##...', '....###', '.......'],
+  candy: ['.......', '#.###.#', '##...##', '#.....#', '##...##', '#.###.#', '.......'],
 };
 
 export const BIOMES: Record<SectionTheme, BiomeLook> = {
@@ -155,6 +158,35 @@ export const BIOMES: Record<SectionTheme, BiomeLook> = {
     water: ['#3a5a7e', '#182a44', '#7aa0c8'], glow: 0.15,
     hemiSky: '#a8b8f0', hemiGround: '#3a4058', hemi: 1.0, sun: '#c8d4ff', sunI: 0.9,
     weather: 'firefly', rate: 6, step: 'mote', accent: '#8aa4ff', emblem: E.moon,
+  },
+  // Other worlds: their skies are drawn by the SkyScape (see skies.ts), not the painted jungle.
+  lunar: {
+    sky: '#07081a', tint: '#ffffff', haze: '#10122a', hazeAmt: 0, sat: 1,
+    foliage: '#888888', foliageAmt: 0, skyTint: '#000000', skyAmt: 0,
+    water: ['#24223a', '#08070f', '#6a6884'], glow: 0.1,
+    hemiSky: '#e4eaff', hemiGround: '#4a4a5a', hemi: 1.1, sun: '#ffffff', sunI: 1.9,
+    weather: 'moondust', rate: 2, step: 'moondust', accent: '#b8c4e8', emblem: E.planet,
+  },
+  glacier: {
+    sky: '#cfe6f2', tint: '#ffffff', haze: '#e4f2fa', hazeAmt: 0, sat: 1,
+    foliage: '#888888', foliageAmt: 0, skyTint: '#000000', skyAmt: 0,
+    water: ['#7ab4d4', '#2e6488', '#f4fbff'], glow: 0,
+    hemiSky: '#f4faff', hemiGround: '#9ab4c8', hemi: 1.35, sun: '#fff8ee', sunI: 1.4,
+    weather: 'snow', rate: 10, step: 'snow', accent: '#7fd4ff', emblem: E.tusk,
+  },
+  magma: {
+    sky: '#2a0f0c', tint: '#ffffff', haze: '#3a1410', hazeAmt: 0, sat: 1,
+    foliage: '#888888', foliageAmt: 0, skyTint: '#000000', skyAmt: 0,
+    water: ['#ff6a1a', '#a02a0a', '#ffd060'], glow: 1,
+    hemiSky: '#ffc0a0', hemiGround: '#5a2a20', hemi: 1.05, sun: '#ff9a60', sunI: 1.6,
+    weather: 'ash', rate: 9, step: 'ember', accent: '#ff4a1a', emblem: E.flame,
+  },
+  candy: {
+    sky: '#ffd6ea', tint: '#ffffff', haze: '#fff0f6', hazeAmt: 0, sat: 1,
+    foliage: '#888888', foliageAmt: 0, skyTint: '#000000', skyAmt: 0,
+    water: ['#7a4428', '#4a2414', '#c8864e'], glow: 0.15,
+    hemiSky: '#fff0f8', hemiGround: '#c890b0', hemi: 1.35, sun: '#fff4f0', sunI: 1.5,
+    weather: 'sprinkle', rate: 5, step: 'sprinkle', accent: '#ff5aa8', emblem: E.candy,
   },
 };
 

@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { PlatformDef } from '../../game/level/types';
 import { createRng, type Rng } from '../../game/math';
-import { GROUND, LEAF, WOOD, blob, leafPaint, leavesFor, mossOver, pickc, vine } from './blocks';
+import { BARREN, GROUND, LEAF, WOOD, barkFor, blob, leafPaint, leavesFor, mossOver, pickc, vine, woodFor } from './blocks';
 import { VoxelGrid, hash3, jitter, meshVoxels, noise3, shade } from './VoxelGrid';
 
 /**
@@ -133,7 +133,7 @@ export function planks(def: PlatformDef) {
   for (let p = 0; p < n; p++) {
     const x0 = Math.round(p * pw);
     const x1 = Math.round((p + 1) * pw) - 2;
-    const base = pickc(rng, WOOD);
+    const base = pickc(rng, woodFor(def.theme));
     const sag = rng.chance(0.3) ? -1 : 0;
     const paint = grain(base, p + Math.floor(def.x));
     for (let i = x0; i <= Math.max(x0, x1); i++)
@@ -150,8 +150,8 @@ export function planks(def: PlatformDef) {
 }
 
 /** Rope-lashed log beam (moving platforms, swings, lifts). */
-function beamInto(g: VoxelGrid, rng: Rng, nx: number, ny: number, nz: number, seed: number) {
-  const base = pickc(rng, WOOD);
+function beamInto(g: VoxelGrid, rng: Rng, nx: number, ny: number, nz: number, seed: number, wood = WOOD) {
+  const base = pickc(rng, wood);
   const paint = grain(base, seed);
   const cy = (ny - 1) / 2;
   const cz = (nz - 1) / 2;
@@ -180,7 +180,7 @@ export function beam(def: PlatformDef, extraW = 0.3, leaves = true) {
   const d = Math.min(1.2, def.d);
   const { nx, ny, nz } = dims(w, h, d);
   const g = new VoxelGrid();
-  beamInto(g, rng, nx, ny, nz, Math.floor(def.x));
+  beamInto(g, rng, nx, ny, nz, Math.floor(def.x), woodFor(def.theme));
   if (leaves)
     for (const end of [0, nx - 1]) {
       const cy = ny - 1;
@@ -195,7 +195,7 @@ export function lift(def: PlatformDef) {
   const d = def.d * 0.7;
   const { nx, ny, nz } = dims(def.w, def.h, d);
   const g = new VoxelGrid();
-  beamInto(g, rng, nx, ny, nz, Math.floor(def.x));
+  beamInto(g, rng, nx, ny, nz, Math.floor(def.x), woodFor(def.theme));
   const len = Math.round(14 / PV);
   for (const i of [2, nx - 3]) for (let j = ny; j < ny + len; j++) g.set(i, j, Math.floor(nz / 2), ROPE[Math.floor(j / 2) % 2]);
   return finish(g, def.w, def.h, d);
@@ -256,7 +256,7 @@ export function log(def: PlatformDef) {
   const g = new VoxelGrid();
   const r = (def.h / 2 + 0.05) / PV;
   const n = Math.round(def.w / PV);
-  const bark = 0x7a5232;
+  const { bark, rings } = barkFor(def.theme);
   for (let i = 0; i < n; i++)
     for (let y = -Math.ceil(r); y <= Math.ceil(r); y++)
       for (let z = -Math.ceil(r * 1.1); z <= Math.ceil(r * 1.1); z++) {
@@ -264,7 +264,7 @@ export function log(def: PlatformDef) {
         if (d > 1) continue;
         const end = i === 0 || i === n - 1;
         let c: number;
-        if (end) c = Math.round(d * r) % 2 ? 0xd8a868 : 0xc08e52;
+        if (end) c = Math.round(d * r) % 2 ? rings[0] : rings[1];
         else {
           const groove = Math.sin(Math.atan2(y, z) * 9 + noise3(i, y, z, 5, 3) * 4) > 0.55;
           c = jitter(groove ? shade(bark, 0.72) : bark, i, y, z, 0.1);
@@ -277,12 +277,12 @@ export function log(def: PlatformDef) {
   for (let k = 0; k < Math.round(def.w); k++) {
     const i = rng.int(2, n - 3);
     const t = g.topAt(i, 0);
-    if (t !== null && rng.chance(0.4)) {
+    if (t !== null && !BARREN.has(def.theme) && rng.chance(0.4)) {
       g.set(i, t + 1, -1, 0xf2e8d4);
       g.set(i, t + 2, -1, pickc(rng, [0xff8a3a, 0xffd84d, 0xff5a4e]));
     }
   }
-  for (let i = 2; i < n - 2; i += rng.int(4, 9)) if (rng.chance(0.5)) vine(g, rng, i, -Math.round(r), Math.round(r), rng.int(2, 7));
+  for (let i = 2; i < n - 2; i += rng.int(4, 9)) if (rng.chance(0.5)) vine(g, rng, i, -Math.round(r), Math.round(r), rng.int(2, 7), GROUND[def.theme].grassDark);
   if (def.look === 'branch')
     for (const end of [-2, n + 1])
       for (let c = 0; c < 3; c++) {
@@ -351,7 +351,7 @@ export function seesawPlank(def: PlatformDef) {
   const rng = rngFor(def);
   const { nx, ny, nz } = dims(def.w, def.h, def.d);
   const g = new VoxelGrid();
-  const paint = grain(pickc(rng, WOOD), Math.floor(def.x));
+  const paint = grain(pickc(rng, woodFor(def.theme)), Math.floor(def.x));
   for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) g.set(i, j, k, k === 0 || k === nz - 1 || i === 0 || i === nx - 1 ? shade(paint(i, j, k), 0.8) : paint(i, j, k));
   for (let i = 2; i < nx - 2; i += 6) for (const k of [1, nz - 2]) g.set(i, ny, k, NAIL);
   mossOver(g, 0, nx - 1, 0, nz - 1, GROUND[def.theme].grass, 0.35, 9);

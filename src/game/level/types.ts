@@ -1,3 +1,5 @@
+import type { WorldId } from './worlds';
+
 /**
  * Pure data description of a level. Level files only produce these objects; all behaviour
  * lives in the simulation systems, and all visuals in the render layer.
@@ -17,7 +19,12 @@ export type SectionTheme =
   | 'deep'
   | 'frost'
   | 'volcano'
-  | 'night';
+  | 'night'
+  // Other worlds (see worlds.ts)
+  | 'lunar'
+  | 'glacier'
+  | 'magma'
+  | 'candy';
 
 /** Visual material of a platform. Independent from its behaviour. */
 export type PlatformLook =
@@ -137,6 +144,8 @@ export interface SectionDef {
 
 export interface LevelDef {
   name: string;
+  /** Which world it is set in (cosmetic; see worlds.ts). Defaults to the jungle. */
+  world?: WorldId;
   start: { x: number; y: number };
   goal: { x: number; y: number };
   killY: number;

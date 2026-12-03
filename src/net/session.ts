@@ -4,6 +4,7 @@ import { startServerClock } from './clock';
 import { firebase, multiplayerAvailable } from './firebase';
 import { attachPresence } from './presence';
 import { claimHost, createRoom, joinRoom, leaveRoom, setStatus, startMatch, updateMe } from './rooms';
+import { SERIES_RACES } from './series';
 import { isHost, useMp, type Profile } from './store';
 import { ROOM_ERROR_TEXT, RoomError, type MatchResult, type MatchSetup, type RoomPlayer, type RoomStatus } from './types';
 
@@ -194,12 +195,20 @@ export function everyoneReady() {
   return Object.entries(s.players).every(([id, p]) => !p.connected || p.ready || id === s.hostId);
 }
 
+/** Whether the race just finished leaves more races in its series. */
+export function seriesContinues() {
+  const s = state();
+  return s.status === 'results' && !!s.result && s.result.round === s.match?.round && s.result.race < SERIES_RACES;
+}
+
+/** Starts the next race of the series, or race 1 of a new one (from the lobby or after the last). */
 export async function start() {
   const s = state();
   const a = active;
   if (!a || !isHost(s)) return;
+  const next = seriesContinues() && s.result ? { race: s.result.race + 1, standings: s.result.standings } : { race: 1, standings: undefined };
   try {
-    await startMatch(a.code, s.players, s.match?.round ?? 0);
+    await startMatch(a.code, s.players, s.match?.round ?? 0, next.race, next.standings);
   } catch (e) {
     fail(e);
   }

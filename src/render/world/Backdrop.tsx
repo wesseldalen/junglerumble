@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { fx } from '../effects/Particles';
 import { windUniform } from '../materials';
+import { activeWorld } from '../../game/level/worlds';
 import { BIOMES, biomeMix, mixColor, mixNum, type BiomeMix } from './biomes';
+import { SKIES } from './skies';
 
 /** The biome blend at the camera, refreshed once per frame by `BiomeTracker` (rendered first). */
 const mix: BiomeMix = biomeMix(0);
@@ -92,6 +94,9 @@ function Panorama() {
   }, [map]);
   useEffect(() => () => mat.dispose(), [mat]);
   useFrame(({ camera }) => {
+    // Other worlds have their own skies (SkyScape).
+    mesh.current.visible = activeWorld.id === 'jungle';
+    if (!mesh.current.visible) return;
     const cam = camera as THREE.OrthographicCamera;
     const viewH = (cam.top - cam.bottom) / cam.zoom;
     // Fill the screen height with a little room for gentle vertical parallax.
@@ -116,6 +121,207 @@ function Panorama() {
   });
   return (
     <mesh ref={mesh} material={mat} renderOrder={-10} frustumCulled={false}>
+      <planeGeometry args={[1, 1]} />
+    </mesh>
+  );
+}
+
+/**
+ * The sky and distant land of the worlds beyond the jungle (see skies.ts), drawn in one shader:
+ * gradient, stars, a sun or planet, aurora, drifting clouds and three parallax hill layers.
+ */
+function SkyScape() {
+  const mesh = useRef<THREE.Mesh>(null!);
+  const mat = useMemo(() => {
+    const v3 = () => ({ value: new THREE.Color() });
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uCamX: { value: 0 },
+        uSize: { value: new THREE.Vector2(90, 15) },
+        uViewW: { value: 23 },
+        uTop: v3(),
+        uBottom: v3(),
+        uStars: { value: 0 },
+        uBody: { value: new THREE.Vector4() },
+        uBodyKind: { value: 0 },
+        uBodyA: v3(),
+        uBodyB: v3(),
+        uAurora: { value: 0 },
+        uAuroraC: v3(),
+        uClouds: { value: 0 },
+        uCloudC: v3(),
+        uLayerC: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
+        uLayerCap: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
+        // base, amp, shape, speed
+        uLayer: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+      },
+      depthWrite: false,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uTime; uniform float uCamX; uniform vec2 uSize; uniform float uViewW;
+        uniform vec3 uTop; uniform vec3 uBottom; uniform float uStars;
+        uniform vec4 uBody; uniform float uBodyKind; uniform vec3 uBodyA; uniform vec3 uBodyB;
+        uniform float uAurora; uniform vec3 uAuroraC; uniform float uClouds; uniform vec3 uCloudC;
+        uniform vec3 uLayerC[3]; uniform vec3 uLayerCap[3]; uniform vec4 uLayer[3];
+        varying vec2 vUv;
+        float hash(float n) { return fract(sin(n) * 43758.5453); }
+        float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float vn(float x) { float i = floor(x); float f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(i), hash(i + 1.0), f); }
+        float vn2(vec2 p) {
+          vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
+        }
+        float fbm(vec2 p) { return 0.55 * vn2(p) + 0.3 * vn2(p * 2.1 + 3.1) + 0.15 * vn2(p * 4.3 + 7.7); }
+        // Skyline height (0..1) of a layer shape at x (metres).
+        float profile(float x, float shape, out float glow) {
+          glow = 0.0;
+          if (shape < 0.5) return 0.55 * vn(x * 0.035) + 0.3 * vn(x * 0.09 + 7.0) + 0.15 * vn(x * 0.21 + 3.0);
+          if (shape < 1.5) {
+            float r = 1.0 - abs(2.0 * vn(x * 0.03) - 1.0);
+            return 0.75 * r * r + 0.25 * vn(x * 0.16 + 5.0);
+          }
+          if (shape < 2.5) {
+            float n = 0.45 + 0.3 * vn(x * 0.02);
+            float c = x / 26.0; float id = floor(c); float t = (fract(c) - 0.5) * 2.0;
+            if (hash(id + 3.0) > 0.35) {
+              float k = 0.5 + 0.5 * hash(id + 9.0);
+              n -= 0.35 * k * max(0.0, 1.0 - t * t / 0.5);
+              n += 0.22 * k * exp(-pow((abs(t) - 0.75) * 7.0, 2.0));
+            }
+            return n;
+          }
+          if (shape < 3.5) {
+            float c = x / 34.0; float id = floor(c); float f = fract(c);
+            float d = abs(f - 0.4 - 0.2 * hash(id)) * 2.0;
+            float tall = 0.6 + 0.4 * hash(id + 1.0);
+            float cone = clamp(1.0 - d * 2.2, 0.0, 1.0) * tall;
+            float top = 0.86 * tall;
+            glow = step(top - 0.02, cone);
+            return 0.12 * vn(x * 0.1) + min(cone, top);
+          }
+          float c = x / 7.0; float id = floor(c); float t = (fract(c) - 0.5) * 2.0;
+          return 0.25 + 0.75 * sqrt(max(0.0, 1.0 - t * t)) * (0.45 + 0.55 * hash(id + 2.0));
+        }
+        void main() {
+          // Snap to the blocks' grid (8 per metre) so the backdrop is pixel art like the world.
+          float px = 8.0;
+          float xs = floor((vUv.x - 0.5) * uSize.x * px) / px;
+          float y = floor(vUv.y * uSize.y * px) / (px * uSize.y);
+          // Position on screen (0..1 across the visible width), for the sun / planet.
+          vec2 screen = vec2(xs / uViewW + 0.5, y);
+          vec3 c = mix(uBottom, uTop, smoothstep(0.15, 1.0, y));
+          // Stars: single pixels, a few of them bright, twinkling
+          vec2 cell = floor(vec2(xs * px + floor(uCamX * 0.01 * px), y * uSize.y * px));
+          float h = hash2(cell);
+          float tw = 0.55 + 0.45 * sin(uTime * 2.5 + h * 60.0);
+          c += uStars * step(0.9965, h) * tw * smoothstep(0.3, 0.7, y) * (0.35 + 0.65 * step(0.9993, h));
+          // Aurora: slow waving curtains high in the sky
+          float xa = xs + uCamX * 0.02;
+          for (int i = 0; i < 2; i++) {
+            float fi = float(i);
+            float yc = 0.8 + 0.06 * sin(xa * 0.04 + uTime * 0.25 + fi * 2.0) + 0.03 * sin(xa * 0.11 - uTime * 0.4);
+            float band = exp(-pow((y - yc) * (14.0 + fi * 6.0), 2.0)) * (0.55 + 0.45 * sin(xa * 0.3 + uTime * 0.8 + fi * 3.0));
+            c += uAurora * band * mix(uAuroraC, uAuroraC.bgr, fi * 0.6) * 0.55;
+          }
+          // Sun, planet or moon
+          vec2 bp = (screen - uBody.xy) * vec2(uViewW / uSize.y, 1.0) / uBody.z;
+          float bd = length(bp);
+          c += uBodyB * uBody.w * 0.35 * exp(-bd * bd * 0.9);
+          if (bd < 1.0) {
+            vec3 b = uBodyA;
+            if (uBodyKind < 0.5) {
+              // Earth: oceans, continents, clouds, lit from the left
+              float land = step(0.56, fbm(bp * 2.2 + 4.0));
+              b = mix(uBodyA, uBodyB, land);
+              b = mix(b, vec3(1.0), step(0.66, fbm(bp * 3.0 + vec2(uTime * 0.02, 1.0))) * 0.85);
+              b *= 0.25 + 0.85 * smoothstep(-0.2, 0.7, -bp.x * 0.8 + bp.y * 0.3 + sqrt(max(0.0, 1.0 - bd * bd)) * 0.6);
+            } else if (uBodyKind < 1.5) {
+              b = mix(uBodyB, uBodyA, smoothstep(0.6, 1.0, 1.0 - bd));
+            } else {
+              b = mix(uBodyA, uBodyA * 0.7, step(0.6, fbm(bp * 2.5)));
+            }
+            c = mix(c, b, smoothstep(1.0, 0.94, bd));
+          }
+          // Drifting clouds (cotton candy, smoke...)
+          if (uClouds > 0.0) {
+            vec2 q = vec2((xs + uCamX * 0.02) * 0.05 + uTime * 0.01, y * 3.2);
+            float m = smoothstep(0.55, 0.7, fbm(q)) * smoothstep(0.45, 0.75, y);
+            c = mix(c, uCloudC * (0.9 + 0.1 * y), m * uClouds);
+          }
+          // Three hill layers, far to near
+          for (int i = 0; i < 3; i++) {
+            vec4 L = uLayer[i];
+            float x = xs + uCamX * L.w + float(i) * 173.0;
+            float glow;
+            float n = profile(x, L.z, glow);
+            float sky = L.x + L.y * (n - 0.5) * 2.0;
+            if (y < sky) {
+              vec3 lc = uLayerC[i];
+              // Snow caps on high peaks, a lit top edge everywhere
+              float cap = L.z > 0.5 && L.z < 1.5 ? step(0.62, n) * step(L.x + L.y * 0.35, y) : 0.0;
+              // (Cones keep their bright cap for the glowing craters only.)
+              float edge = L.z > 2.5 && L.z < 3.5 ? 0.0 : step(sky - 0.006, y) * 0.6;
+              lc = mix(lc, uLayerCap[i], max(cap, edge));
+              // Glowing craters and lava running down the cones
+              if (glow > 0.5) lc = mix(lc, uLayerCap[i], step(sky - 0.025, y));
+              lc *= 0.9 + 0.1 * smoothstep(0.0, sky, y);
+              c = lc;
+            } else if (L.z > 2.5 && L.z < 3.5) {
+              // Smoke plume above volcano craters
+              c = mix(c, uLayerCap[i], glow * 0.25 * exp(-(y - sky) * 30.0));
+            }
+          }
+          gl_FragColor = vec4(c, 1.0);
+          #include <colorspace_fragment>
+        }`,
+    });
+  }, []);
+  useEffect(() => () => mat.dispose(), [mat]);
+  const applied = useRef<string | null>(null);
+  useFrame(({ camera }, dt) => {
+    const world = activeWorld.id;
+    mesh.current.visible = world !== 'jungle';
+    if (world === 'jungle') return;
+    const u = mat.uniforms;
+    if (applied.current !== world) {
+      applied.current = world;
+      const sky = SKIES[world];
+      u.uTop.value.set(sky.top);
+      u.uBottom.value.set(sky.bottom);
+      u.uStars.value = sky.stars;
+      u.uBody.value.set(sky.body.x, sky.body.y, sky.body.r, sky.body.halo);
+      u.uBodyKind.value = sky.body.kind === 'earth' ? 0 : sky.body.kind === 'sun' ? 1 : 2;
+      u.uBodyA.value.set(sky.body.color);
+      u.uBodyB.value.set(sky.body.color2);
+      u.uAurora.value = sky.aurora;
+      u.uAuroraC.value.set(sky.auroraColor);
+      u.uClouds.value = sky.clouds;
+      u.uCloudC.value.set(sky.cloudColor);
+      sky.layers.forEach((l, i) => {
+        u.uLayerC.value[i].set(l.color);
+        u.uLayerCap.value[i].set(l.cap);
+        u.uLayer.value[i].set(l.base, l.amp, l.shape, l.speed);
+      });
+    }
+    const cam = camera as THREE.OrthographicCamera;
+    const viewH = (cam.top - cam.bottom) / cam.zoom;
+    const h = viewH * 1.12;
+    const w = Math.max(PLANE_W, ((cam.right - cam.left) / cam.zoom) * 1.2);
+    mesh.current.scale.set(w, h, 1);
+    mesh.current.position.set(cam.position.x, cam.position.y + viewH * 0.04 - (cam.position.y - 3) * 0.08, -90);
+    u.uSize.value.set(w, h);
+    u.uViewW.value = (cam.right - cam.left) / cam.zoom;
+    u.uCamX.value = cam.position.x;
+    u.uTime.value += dt;
+  });
+  return (
+    <mesh ref={mesh} material={mat} renderOrder={-10} frustumCulled={false} visible={false}>
       <planeGeometry args={[1, 1]} />
     </mesh>
   );
@@ -241,7 +447,7 @@ function Weather() {
       carry.current[slot] += b.rate * weight * step * (halfW / 12);
       while (carry.current[slot] >= 1) {
         carry.current[slot] -= 1;
-        const falls = b.weather === 'snow' || b.weather === 'petal' || b.weather === 'autumn' || b.weather === 'leaf';
+        const falls = b.weather === 'snow' || b.weather === 'petal' || b.weather === 'autumn' || b.weather === 'leaf' || b.weather === 'ash' || b.weather === 'sprinkle';
         const rises = b.weather === 'ember';
         const x = cam.position.x + (Math.random() * 2.4 - 1) * halfW;
         const y = falls ? cam.position.y + halfH * (0.6 + Math.random() * 0.5) : rises ? cam.position.y - halfH * (0.7 + Math.random() * 0.3) : cam.position.y + (Math.random() * 2 - 1) * halfH;
@@ -264,6 +470,7 @@ export function Backdrop() {
       <Weather />
       <Lights />
       <Panorama />
+      <SkyScape />
       <WaterStrip />
     </>
   );

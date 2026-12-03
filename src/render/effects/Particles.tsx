@@ -19,7 +19,10 @@ export type ParticleKind =
   | 'firefly'
   | 'sand'
   | 'mote'
-  | 'splashlet';
+  | 'splashlet'
+  | 'moondust'
+  | 'ash'
+  | 'sprinkle';
 
 interface Spec {
   colors: string[];
@@ -49,6 +52,9 @@ const SPECS: Record<ParticleKind, Spec> = {
   firefly: { colors: ['#e8ff8a', '#fff2a0', '#9ff8ff'], size: [0.3, 0.5], life: [3, 5], speed: [0.2, 0.6], gravity: 0, drag: 0.6, up: 0.2, additive: true, flutter: 2 },
   sand: { colors: ['#e8cf94', '#dcc286', '#f4e0ac'], size: [0.16, 0.26], life: [2, 3], speed: [2.5, 4.5], gravity: 0.6, drag: 0.4, up: 0.4, additive: false },
   mote: { colors: ['#c49cff', '#7fe3ff', '#ffffff'], size: [0.26, 0.42], life: [2, 3.5], speed: [0.2, 0.7], gravity: -0.4, drag: 1, up: 0.3, additive: true },
+  moondust: { colors: ['#d8d8e0', '#b8b8c4', '#f0f0f8'], size: [0.14, 0.26], life: [2.5, 4], speed: [0.2, 0.6], gravity: -0.15, drag: 0.6, up: 0.4, additive: false },
+  ash: { colors: ['#5a4a46', '#3a302e', '#7a6a64', '#ff8a3a'], size: [0.16, 0.3], life: [4, 6], speed: [0.2, 0.7], gravity: 1.1, drag: 1.4, up: 0, additive: false, flutter: 3 },
+  sprinkle: { colors: ['#ff4a8a', '#8ad8ff', '#fff27a', '#7ae8a0', '#b48cff', '#ffffff'], size: [0.16, 0.26], life: [3, 5], speed: [0.4, 1.2], gravity: 1.6, drag: 1.3, up: 0.4, additive: false, flutter: 4 },
   splashlet: { colors: ['#8ea86a', '#a8bc84', '#6e8a4a'], size: [0.12, 0.22], life: [0.3, 0.6], speed: [1, 2.5], gravity: 12, drag: 1, up: 3, additive: false },
 };
 

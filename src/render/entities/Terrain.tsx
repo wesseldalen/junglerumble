@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { PlatformDef } from '../../game/level/types';
 import { createRng } from '../../game/math';
-import { BIOME_FLOWERS, GROUND, biomeProp, blade, brickPaint, flower, fern, hangColor, pebble, pickc, shroom, vine } from '../voxel/blocks';
+import { BARREN, BIOME_FLOWERS, GROUND, biomeProp, blade, brickPaint, flower, fern, hangColor, pebble, pickc, shroom, vine } from '../voxel/blocks';
 import { useQueuedBuild } from '../voxel/buildQueue';
 import { voxelSwayMat } from '../voxel/materials';
 import { VoxelGrid, hash3, jitter, meshVoxels, mixc, noise3, shade } from '../voxel/VoxelGrid';
@@ -123,13 +123,14 @@ export function buildTerrain(def: PlatformDef, floating: boolean) {
     }
   const extras = Math.round(def.w * 0.5);
   const flowers = BIOME_FLOWERS[def.theme];
-  const leafy = def.theme !== 'frost' && def.theme !== 'desert' && def.theme !== 'volcano';
+  const barren = BARREN.has(def.theme);
+  const leafy = !barren && def.theme !== 'frost' && def.theme !== 'desert' && def.theme !== 'volcano' && def.theme !== 'candy';
   for (let n = 0; n < extras; n++) {
     const i = rng.int(1, Math.max(1, nx - 2));
     const k = rng.int(kMin, Math.max(kMin, nz - 2));
     const r = rng.next();
-    if (r < 0.12) flower(g, i, 1, k, rng.int(2, 3), pickc(rng, flowers));
-    else if (r < 0.2 || (def.theme === 'mushroom' && r < 0.3)) shroom(g, i, 1, k, rng.range(0.8, 1.6), pickc(rng, [0xff5a4e, 0xff8a5c, 0xb87cff, 0xffd84d]));
+    if (r < 0.12 && !barren) flower(g, i, 1, k, rng.int(2, 3), pickc(rng, flowers));
+    else if ((r < 0.2 || (def.theme === 'mushroom' && r < 0.3)) && !barren) shroom(g, i, 1, k, rng.range(0.8, 1.6), pickc(rng, [0xff5a4e, 0xff8a5c, 0xb87cff, 0xffd84d]));
     else if (r < 0.75) pebble(g, rng, i, 1, k, rng.range(0.8, 1.6), t.stone, t.grassDark);
     else if (r < 0.85 && leafy) fern(g, rng, i, 1, k - 2, rng.range(3, 5));
     else {
@@ -202,7 +203,7 @@ export function buildSlab(def: PlatformDef) {
   const wx = (i: number) => i + i0;
 
   const highlight = mixc(t.grass[3], 0xffffff, 0.1);
-  const veins = def.theme === 'volcano' || def.theme === 'crystal' || def.theme === 'night';
+  const veins = def.theme === 'volcano' || def.theme === 'magma' || def.theme === 'crystal' || def.theme === 'night';
   const grass = (x: number, j: number) => {
     // Large soft patches of two greens, never per-block speckle.
     const n = noise3(x, j, 0, 7, seed);
@@ -265,7 +266,7 @@ export function buildSlab(def: PlatformDef) {
     const x = wx(i);
     const h = hash3(x, 5, 0, seed);
     if (h > 0.9 && h <= 0.985 && biomeProp(def.theme, g, i, 1, 0, hash3(x, 6, 0, seed))) continue;
-    if (h > 0.985) {
+    if (h > 0.985 && !BARREN.has(def.theme)) {
       g.set(i, 1, 0, t.grassDark, 0.4);
       g.set(i, 2, 0, pickc(createRng(x), BIOME_FLOWERS[def.theme]), 0.7);
     } else if (h > 0.86) {

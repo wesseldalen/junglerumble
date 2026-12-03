@@ -36,7 +36,18 @@ export const GROUND: Record<SectionTheme, GroundTint> = {
   frost: { grass: [0xeef3f8, 0xe4ecf4, 0xd6e2ee, 0xffffff], grassDark: 0xb4c8d8, soil: 0x8a8a92, soilDark: 0x74767e, strata: 0x9a9ca6, stone: [0xa8b2bc, 0x9aa4ae, 0xb6c0ca], root: 0xa8dcf4 },
   volcano: { grass: [0x5e524c, 0x665852, 0x544842, 0x72645c], grassDark: 0x3e3432, soil: 0x3a3230, soilDark: 0x2c2624, strata: 0x4a3e3a, stone: [0x5a5452, 0x4e4846, 0x686260], root: 0xff7428 },
   night: { grass: [0x4e8a7a, 0x568f80, 0x467e70, 0x64a494], grassDark: 0x386458, soil: 0x4e4458, soilDark: 0x403848, strata: 0x5a5066, stone: [0x6a7088, 0x5e647a, 0x767c94], root: 0x5ad8e0 },
+  // Moon dust over grey rock.
+  lunar: { grass: [0xc9c9cf, 0xd2d2d8, 0xbdbdc4, 0xe4e4ea], grassDark: 0x9a9aa4, soil: 0x7c7c86, soilDark: 0x5e5e68, strata: 0x8e8e98, stone: [0x6a6a74, 0x5c5c66, 0x7a7a84], root: 0xb4b4c0 },
+  // Snow over blue glacier ice.
+  glacier: { grass: [0xf4f9fd, 0xeaf3fa, 0xdde9f4, 0xffffff], grassDark: 0xbcd4e6, soil: 0x8fc4e0, soilDark: 0x5e96bc, strata: 0xc0e4f4, stone: [0xa0b8c8, 0x8ea6b8, 0xb4c8d6], root: 0xdff4ff },
+  // Basalt crust cracked by lava.
+  magma: { grass: [0x3c3030, 0x443636, 0x342a2a, 0x544442], grassDark: 0x241c1c, soil: 0x2a2020, soilDark: 0x1c1414, strata: 0x3a2a26, stone: [0x4a4040, 0x3e3434, 0x585050], root: 0xff5a14 },
+  // Pink frosting on chocolate cake with cream layers.
+  candy: { grass: [0xff9ccf, 0xffa8d6, 0xf48cc4, 0xffc4e4], grassDark: 0xe06aa8, soil: 0x8a5236, soilDark: 0x6a3c26, strata: 0xfff0dc, stone: [0xff6a7a, 0x8ad8ff, 0xfff27a], root: 0xffffff },
 };
+
+/** Worlds without plant life: no flowers, mushrooms or ferns on their ground. */
+export const BARREN: ReadonlySet<SectionTheme> = new Set<SectionTheme>(['lunar', 'glacier', 'magma']);
 
 /** Flower colours scattered over each biome's ground. */
 export const BIOME_FLOWERS: Record<SectionTheme, number[]> = {
@@ -54,6 +65,10 @@ export const BIOME_FLOWERS: Record<SectionTheme, number[]> = {
   frost: [0x9ad8ff, 0xffffff],
   volcano: [0xff7428, 0xffc040],
   night: [0x7ff6ff, 0xc49cff, 0xfff2a0],
+  lunar: [0xe8e8f0, 0x9ad8ff],
+  glacier: [0x9ad8ff, 0xffffff],
+  magma: [0xff5a14, 0xffb040],
+  candy: [0xff4a8a, 0x8ad8ff, 0xfff27a, 0xb48cff, 0x7ae8a0],
 };
 
 /**
@@ -64,6 +79,47 @@ export const BIOME_FLOWERS: Record<SectionTheme, number[]> = {
 export function biomeProp(theme: SectionTheme, g: VoxelGrid, x: number, y: number, z: number, h: number): boolean {
   const r = (n: number) => hash3(x, n, z, 31);
   switch (theme) {
+    case 'lunar':
+      if (h > 0.92 && r(20) > 0.85) {
+        // A little flag planted in the dust
+        for (let i = 0; i < 5; i++) g.set(x, y + i, z, 0xe8e8ee);
+        for (let i = 1; i <= 3; i++) for (let j = 3; j <= 4; j++) g.set(x + i, y + j, z, (i + j) % 2 ? 0xe8384a : 0xffffff);
+        g.set(x + 1, y + 4, z, 0x3a5ad8);
+      } else if (h > 0.5) {
+        // Crater rim
+        g.set(x - 1, y, z, 0xd8d8de, 0.1);
+        g.set(x, y, z, 0x8a8a94, 0.1);
+        g.set(x + 1, y, z, 0x8a8a94, 0.1);
+        g.set(x + 2, y, z, 0xd8d8de, 0.1);
+      } else {
+        // Moon rock
+        g.set(x, y, z, jitter(0x8e8e98, x, y, z, 0.1), 0.1);
+        g.set(x + 1, y, z, jitter(0x7a7a84, x, y, z, 0.1), 0.1);
+        if (r(16) > 0.5) g.set(x, y + 1, z, 0x9a9aa4, 0.1);
+      }
+      return true;
+    case 'candy': {
+      if (h > 0.66) {
+        // Candy cane with its hook
+        const n = 4 + Math.floor(r(17) * 2);
+        for (let i = 0; i < n; i++) g.set(x, y + i, z, i % 2 ? 0xffffff : 0xe8304a, 0.2);
+        g.set(x + 1, y + n, z, 0xffffff, 0.3);
+        g.set(x + 2, y + n - 1, z, 0xe8304a, 0.3);
+      } else if (h > 0.33) {
+        // Lollipop
+        const c = [0xff4a8a, 0x8ad8ff, 0xfff27a, 0x7ae8a0][Math.floor(r(18) * 4)];
+        for (let i = 0; i < 3; i++) g.set(x, y + i, z, 0xf4f0e8, 0.3);
+        for (let dx = -1; dx <= 1; dx++) for (let dy = 0; dy < 3; dy++) g.set(x + dx, y + 3 + dy, z, dx === 0 && dy === 1 ? 0xffffff : c, 0.5);
+      } else {
+        // Gumdrop
+        const c = [0xff6a7a, 0xb48cff, 0x7ae8a0, 0xffb040][Math.floor(r(19) * 4)];
+        g.set(x, y, z, c);
+        g.set(x + 1, y, z, shade(c, 0.9));
+        g.set(x, y + 1, z, mixc(c, 0xffffff, 0.3));
+      }
+      return true;
+    }
+    case 'glacier':
     case 'frost':
       if (h > 0.5) {
         // Snow lump
@@ -99,6 +155,7 @@ export function biomeProp(theme: SectionTheme, g: VoxelGrid, x: number, y: numbe
       if (n > 3) g.set(x + 1, y, z, shade(c, 0.85));
       return true;
     }
+    case 'magma':
     case 'volcano':
       if (h > 0.6) {
         // Glowing ember
@@ -180,7 +237,39 @@ const BIOME_LEAVES: Partial<Record<SectionTheme, number[]>> = {
   volcano: [0x5a3a2e, 0x6a4434, 0x4a3028],
   night: [0x2e6a6a, 0x387878, 0x245858, 0x5ad8e0],
   swamp: [0x6e8a3a, 0x5e7a34, 0x7e9a44],
+  lunar: [0x9ad8ff, 0xb8e8ff, 0x7ac0e8, 0xd8f4ff],
+  glacier: [0xf4f8fc, 0xe0ecf4, 0xc8dcea, 0xffffff],
+  magma: [0x4a3028, 0x3a2620, 0xff7428],
+  candy: [0xff9ccf, 0x8ad8ff, 0xfff27a, 0xb48cff],
 };
+
+/** What beams, planks and seesaws are made of: wood, but metal on the moon and wafer in Candy Land. */
+const BIOME_WOOD: Partial<Record<SectionTheme, number[]>> = {
+  lunar: [0xa8aeb8, 0x9aa0aa, 0xb4bac4, 0x8e949e],
+  glacier: [0x9a7a5e, 0x8a6c52, 0xa6866a, 0x7e6248],
+  magma: [0x4a3a32, 0x3e302a, 0x56443a, 0x342824],
+  candy: [0xe8b878, 0xdcaa68, 0xf0c488, 0xd09a5a],
+};
+
+export function woodFor(theme: SectionTheme) {
+  return BIOME_WOOD[theme] ?? WOOD;
+}
+
+/** Bark of logs (and the colour of their cut ends). */
+export function barkFor(theme: SectionTheme): { bark: number; rings: [number, number] } {
+  switch (theme) {
+    case 'lunar':
+      return { bark: 0x8a909a, rings: [0xc4cad4, 0xa8aeb8] };
+    case 'magma':
+      return { bark: 0x2e2420, rings: [0xff8a3a, 0xc8481a] };
+    case 'candy':
+      return { bark: 0x7a4428, rings: [0xfff0dc, 0xff9ccf] };
+    case 'glacier':
+      return { bark: 0x6a5444, rings: [0xe8f4fc, 0xc8dcea] };
+    default:
+      return { bark: 0x7a5232, rings: [0xd8a868, 0xc08e52] };
+  }
+}
 
 export function leavesFor(theme: SectionTheme) {
   return BIOME_LEAVES[theme] ?? LEAF;
@@ -189,10 +278,17 @@ export function leavesFor(theme: SectionTheme) {
 /** Colour of whatever hangs under floating ground (roots by default; icicles, crystals, drips). */
 export function hangColor(theme: SectionTheme, t: GroundTint, k: number, len: number) {
   switch (theme) {
+    case 'glacier':
     case 'frost':
       return mixc(0xeaf8ff, 0x9ad8f4, k / len);
+    case 'lunar':
+      return shade(0x8a8a94, 1 - k * 0.05);
+    case 'candy':
+      // Icing drips with a pink drop at the end
+      return k === len ? 0xff7ab8 : 0xfff6fa;
     case 'crystal':
       return mixc(0xc49cff, 0x7fe3ff, k / len);
+    case 'magma':
     case 'volcano':
       return k === len ? 0xffb040 : 0x3a2e2a;
     case 'night':

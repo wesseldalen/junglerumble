@@ -1,6 +1,7 @@
 import { GameSimulation } from '../../game/GameSimulation';
 import { inputManager } from '../../game/input/InputManager';
 import { EndlessGenerator } from '../../game/level/endless';
+import { worldForRace } from '../../game/level/worlds';
 import { SimplePhysics } from '../../game/physics/SimplePhysics';
 import { serverNow } from '../clock';
 import type { MatchSetup, RosterEntry } from '../types';
@@ -41,7 +42,8 @@ export class MatchSession {
     this.code = code;
     this.uid = uid;
     this.match = match;
-    const gen = new EndlessGenerator(match.seed);
+    // Race N of a series is set in world N (everyone derives the same one from the race).
+    const gen = new EndlessGenerator(match.seed, worldForRace(match.race ?? 1));
     this.sim = new GameSimulation(gen.level, { chase: true, generator: gen, authority: isHost });
     this.roster = Object.entries(match.roster).sort((a, b) => a[1].s - b[1].s);
     this.roster.forEach(([id], i) => {

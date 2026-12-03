@@ -34,6 +34,10 @@ export const GRASS_COLORS: Record<SectionTheme, string> = {
   frost: '#eef3f8',
   volcano: '#5e524c',
   night: '#4e8a7a',
+  lunar: '#c4c4cc',
+  glacier: '#f2f8ff',
+  magma: '#3c3030',
+  candy: '#ff9ccf',
 };
 
 export const mats = {

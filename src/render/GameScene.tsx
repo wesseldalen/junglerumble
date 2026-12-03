@@ -1,10 +1,11 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { audio } from '../audio/AudioEngine';
 import { PLAYER } from '../game/config';
 import { GameSimulation, LOCAL_PLAYER_ID, distanceOf } from '../game/GameSimulation';
 import { inputManager } from '../game/input/InputManager';
 import { EndlessGenerator } from '../game/level/endless';
+import { WORLDS, activeWorld, type WorldId } from '../game/level/worlds';
 import { clamp } from '../game/math';
 import { SimplePhysics } from '../game/physics/SimplePhysics';
 import { useGame } from '../game/state/gameStore';
@@ -87,20 +88,27 @@ export interface FeedbackOptions {
    * call (no local game-over or records).
    */
   versus?: boolean;
+  /**
+   * Whose surroundings shake the screen and make sound: by default the local player, but once
+   * they're out of a versus round, the runner the camera follows (their body stays behind).
+   * Keep it stable (useCallback): a new function re-subscribes the feedback.
+   */
+  viewpoint?: () => PlayerState | null | undefined;
 }
 
 /** Translates simulation events into sound, particles, camera shake and UI. */
-export function useEventFeedback(sim: GameSimulation, { localId, versus = false }: FeedbackOptions = { localId: LOCAL_PLAYER_ID }) {
+export function useEventFeedback(sim: GameSimulation, { localId, versus = false, viewpoint }: FeedbackOptions = { localId: LOCAL_PLAYER_ID }) {
   useEffect(() => {
     const timers: number[] = [];
     const local = () => sim.getPlayer(localId);
+    const view = () => viewpoint?.() ?? local();
     const mine = (e: GameEvent) => !('playerId' in e) || e.playerId === localId;
     const near = (x: number, range = 22) => {
-      const p = local();
+      const p = view();
       return p ? Math.abs(p.position.x - x) < range : false;
     };
     const proximity = (x: number, range: number) => {
-      const p = local();
+      const p = view();
       return p ? clamp(1 - Math.abs(p.position.x - x) / range, 0, 1) : 0;
     };
     const game = useGame.getState;
@@ -189,7 +197,7 @@ export function useEventFeedback(sim: GameSimulation, { localId, versus = false 
           break;
         case 'hazardWarn':
           if (near(e.x, 16)) audio.play(e.kind === 'branch' || e.kind === 'popspikes' ? 'creak' : 'rumble', e.kind === 'popspikes' ? 0.5 : 1);
-          if (e.kind === 'rock' || e.kind === 'branch') cameraShake.add(0.08);
+          if (e.kind === 'rock' || e.kind === 'branch') cameraShake.add(0.08 * proximity(e.x, 16));
           break;
         case 'fuse':
           if (near(e.x, 16)) audio.play('alert');
@@ -242,7 +250,7 @@ export function useEventFeedback(sim: GameSimulation, { localId, versus = false 
       timers.forEach((t) => window.clearTimeout(t));
       audio.setDanger(0);
     };
-  }, [sim, localId, versus]);
+  }, [sim, localId, versus, viewpoint]);
 }
 
 /** Pushes HUD values to the UI store ~12 times per second. */
@@ -290,10 +298,14 @@ export function ShaderPrewarm({ sim }: { sim: GameSimulation }) {
 
 /** The track and everything on it (shared by single-player and multiplayer). */
 export function WorldViews({ sim }: { sim: GameSimulation }) {
+  // The backdrop, gates and biome blending follow this run's world.
+  useLayoutEffect(() => {
+    activeWorld.id = sim.level.world ?? 'jungle';
+  }, [sim]);
   return (
     <>
       <ShaderPrewarm sim={sim} />
-      <ZoneGates />
+      <ZoneGates world={sim.level.world ?? 'jungle'} />
       <PlatformViews sim={sim} />
       {/* Enemies, hazards and props are modelled smooth, then rebuilt from blocks. */}
       {/* Creatures get chunky blocks (strongly pixelated); hazards a little finer. */}
@@ -310,13 +322,20 @@ export function WorldViews({ sim }: { sim: GameSimulation }) {
 
 const newRunSeed = () => Math.floor(Math.random() * 1e9);
 
+/** Dev only: `?world=moon` (etc.) plays a solo run in another world. */
+function devWorld(): WorldId {
+  if (!import.meta.env.DEV) return 'jungle';
+  const w = new URLSearchParams(window.location.search).get('world');
+  return w && w in WORLDS ? (w as WorldId) : 'jungle';
+}
+
 export function GameScene() {
   const bramble = useSettings((s) => s.bramble);
   const character = useSettings((s) => s.character);
   // Every run is a fresh endless jungle (seeded, so a seed could be shared later).
   const [seed] = useState(newRunSeed);
   const sim = useMemo(() => {
-    const generator = new EndlessGenerator(seed);
+    const generator = new EndlessGenerator(seed, devWorld());
     const s = new GameSimulation(generator.level, { chase: bramble, generator });
     s.addPlayer(LOCAL_PLAYER_ID);
     return s;

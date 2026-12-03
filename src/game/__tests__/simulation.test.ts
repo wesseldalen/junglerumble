@@ -3,6 +3,7 @@ import { PLAYER } from '../config';
 import { GameSimulation, LOCAL_PLAYER_ID } from '../GameSimulation';
 import { LevelBuilder } from '../level/LevelBuilder';
 import { EndlessGenerator, FORK_RISE } from '../level/endless';
+import { WORLD_ORDER, worldForRace } from '../level/worlds';
 import type { LevelDef } from '../level/types';
 import { SimplePhysics } from '../physics/SimplePhysics';
 import { syncCollapse } from '../systems/platformSystem';
@@ -514,5 +515,34 @@ describe('the endless level can be run by a reflex bot', () => {
     const where = `x=${p.position.x.toFixed(2)} y=${p.position.y.toFixed(2)} cause=${p.eliminatedBy} t=${sim.time.toFixed(1)} trace:${trace}`;
     expect(p.isAlive, where).toBe(true);
     expect(p.position.x, where).toBeGreaterThanOrEqual(1500);
+  });
+});
+
+describe('worlds', () => {
+  it('a world changes only the look: the same seed builds the same track everywhere', () => {
+    const track = (world: (typeof WORLD_ORDER)[number]) => {
+      const gen = new EndlessGenerator(77, world);
+      gen.extendTo(900);
+      return {
+        shape: gen.level.platforms.map((p) => [p.id, p.x, p.y, p.w, p.h, p.behavior.type]),
+        hazards: gen.level.hazards.map((h) => [h.type, h.x, h.y]),
+        enemies: gen.level.enemies.map((e) => [e.type, e.x, e.y]),
+        themes: new Set(gen.level.platforms.map((p) => p.theme)),
+      };
+    };
+    const jungle = track('jungle');
+    for (const world of WORLD_ORDER) {
+      const t = track(world);
+      expect(t.shape).toEqual(jungle.shape);
+      expect(t.hazards).toEqual(jungle.hazards);
+      expect(t.enemies).toEqual(jungle.enemies);
+      if (world !== 'jungle') expect([...t.themes].some((th) => jungle.themes.has(th))).toBe(false);
+    }
+  });
+
+  it('a series visits a different world in each race', () => {
+    const worlds = [1, 2, 3, 4, 5].map(worldForRace);
+    expect(new Set(worlds).size).toBe(5);
+    expect(worlds[0]).toBe('jungle');
   });
 });

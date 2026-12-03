@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useState } from 'react';
 import type * as THREE from 'three';
 import { ZONE_LENGTH, zoneAt } from '../../game/level/endless';
+import type { WorldId } from '../../game/level/worlds';
 import { GROUND } from '../voxel/blocks';
 import { useQueuedBuild } from '../voxel/buildQueue';
 import { voxelSwayMat } from '../voxel/materials';
@@ -35,8 +36,8 @@ const DIGITS: Record<string, string[]> = {
   m: ['.....', '##.#.', '#.#.#', '#.#.#', '#.#.#'],
 };
 
-function buildGate(k: number) {
-  const theme = zoneAt(k).theme;
+function buildGate(k: number, world: WorldId) {
+  const theme = zoneAt(k, world).theme;
   const look = BIOMES[theme];
   const t = GROUND[theme];
   const accent = hex(look.accent);
@@ -122,27 +123,28 @@ function buildGate(k: number) {
   return meshVoxels(g, { size: V, origin: [0, 0, 0], skipBack: true });
 }
 
-const cache = new Map<number, THREE.BufferGeometry>();
+const cache = new Map<string, THREE.BufferGeometry>();
 
-function Gate({ k }: { k: number }) {
+function Gate({ k, world }: { k: number; world: WorldId }) {
+  const id = `${world}:${k}`;
   const geo = useQueuedBuild(
-    () => cache.get(k),
-    () => cache.set(k, buildGate(k)),
+    () => cache.get(id),
+    () => cache.set(id, buildGate(k, world)),
   );
   // Gates behind the players are never seen again.
   useEffect(
     () => () => {
-      cache.get(k)?.dispose();
-      cache.delete(k);
+      cache.get(id)?.dispose();
+      cache.delete(id);
     },
-    [k],
+    [id],
   );
   if (!geo) return null;
   return <mesh geometry={geo} material={voxelSwayMat} position={[k * ZONE_LENGTH, 0, Z]} />;
 }
 
 /** Mounts the gates near the camera (the one ahead is built well before it comes into view). */
-export function ZoneGates() {
+export function ZoneGates({ world }: { world: WorldId }) {
   const [ks, setKs] = useState<number[]>([]);
   useFrame(({ camera }) => {
     const x = camera.position.x;
@@ -153,7 +155,7 @@ export function ZoneGates() {
   return (
     <>
       {ks.map((k) => (
-        <Gate key={k} k={k} />
+        <Gate key={`${world}:${k}`} k={k} world={world} />
       ))}
     </>
   );

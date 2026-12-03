@@ -42,6 +42,22 @@ export interface MatchSetup {
   /** Server time (ms) when the countdown ends and everyone starts running. */
   startAt: number;
   roster: Record<string, RosterEntry>;
+  /** Race number within the series (1..SERIES_RACES). */
+  race: number;
+  /** Series standings before this race (absent for the first). */
+  standings?: Record<string, Standing>;
+}
+
+/** One runner's series total. Name and animal are kept so runners who left still show. */
+export interface Standing {
+  n: string;
+  c: CharacterId;
+  /** Points. */
+  pts: number;
+  /** Races won. */
+  wins: number;
+  /** Total distance (m), the last tie-breaker. */
+  dist: number;
 }
 
 export interface RankingEntry {
@@ -58,6 +74,10 @@ export interface MatchResult {
   winner: string | null;
   ranking: Record<string, RankingEntry>;
   reason?: 'finished' | 'host-left';
+  /** Race number within the series. */
+  race: number;
+  /** Series standings including this race. */
+  standings: Record<string, Standing>;
 }
 
 export interface RoomHeader {

@@ -1,9 +1,10 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { audio } from '../audio/AudioEngine';
 import { CHARACTERS, type CharacterId } from '../game/characters';
 import { GameSimulation } from '../game/GameSimulation';
 import { EndlessGenerator } from '../game/level/endless';
+import { activeWorld } from '../game/level/worlds';
 import { useGame } from '../game/state/gameStore';
 import { useSettings } from '../game/state/settingsStore';
 import { applyOrthoView, placeCamera } from './camera/CameraRig';
@@ -87,6 +88,9 @@ export function MenuScene({ crowd }: { crowd?: CharacterId[] } = {}) {
   const view = useRef({ x: 3, y: 2.6, h: 9 });
   const pose = useRef(makePose(6.5, -1));
 
+  useLayoutEffect(() => {
+    activeWorld.id = 'jungle';
+  }, []);
   useEffect(() => {
     audio.setMusic('menu');
     fx.clear();

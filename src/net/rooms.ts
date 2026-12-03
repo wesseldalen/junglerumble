@@ -4,7 +4,7 @@ import { ensureSignedIn } from './auth';
 import { serverNow } from './clock';
 import { firebase } from './firebase';
 import { randomRoomCode } from './roomCode';
-import { MAX_PLAYERS, RoomError, type MatchResult, type MatchSetup, type RoomHeader, type RoomPlayer, type RoomStatus, type RosterEntry } from './types';
+import { MAX_PLAYERS, RoomError, type MatchResult, type MatchSetup, type RoomHeader, type RoomPlayer, type RoomStatus, type RosterEntry, type Standing } from './types';
 
 /**
  * Room service: creating, joining and leaving rooms, and the host's room-level operations.
@@ -135,10 +135,11 @@ export async function updateMe(code: string, uid: string, patch: Partial<Pick<Ro
 export const COUNTDOWN_MS = 4000;
 
 /**
- * Starts a round: drops players who have gone, fixes the roster, and schedules the start on the
- * server clock so every client begins at the same moment.
+ * Starts a round (race `race` of a series, carrying the standings so far): drops players who have
+ * gone, fixes the roster, and schedules the start on the server clock so every client begins at
+ * the same moment.
  */
-export async function startMatch(code: string, players: Record<string, RoomPlayer>, previousRound: number) {
+export async function startMatch(code: string, players: Record<string, RoomPlayer>, previousRound: number, race: number, standings?: Record<string, Standing>) {
   const roster: Record<string, RosterEntry> = {};
   const updates: Record<string, unknown> = {};
   for (const [id, p] of Object.entries(players)) {
@@ -153,7 +154,9 @@ export async function startMatch(code: string, players: Record<string, RoomPlaye
     seed: Math.floor(Math.random() * 1e9),
     startAt: Math.round(serverNow() + COUNTDOWN_MS),
     roster,
+    race,
   };
+  if (standings) match.standings = standings;
   Object.assign(updates, { status: 'countdown', match, result: null, snap: null });
   try {
     await update(roomRef(code), updates);
