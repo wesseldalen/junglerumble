@@ -74,8 +74,12 @@ export class MatchSession {
     const input = inputManager.sample();
     this.pendingJump ||= input.jumpPressed;
     const target = Math.floor(((now - this.match.startAt) / 1000) * TICK_RATE);
-    // Far behind (tab was hidden, long hitch): skip ahead instead of fast-forwarding forever.
-    if (target - this.ticks > Math.max(TICK_RATE, maxCatchUp)) this.ticks = target - maxCatchUp;
+    // Far behind (tab was hidden, long hitch): the runners skip that time, but the world must still
+    // live through it, or this device's platforms and clock would be off for the rest of the round.
+    if (target - this.ticks > Math.max(TICK_RATE, maxCatchUp)) {
+      this.sim.fastForward(target - maxCatchUp - this.ticks, DT);
+      this.ticks = target - maxCatchUp;
+    }
     while (this.ticks < target) {
       this.sim.setInput(this.uid, { ...input, jumpPressed: this.pendingJump });
       this.pendingJump = false;

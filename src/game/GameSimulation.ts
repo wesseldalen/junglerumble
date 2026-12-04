@@ -148,7 +148,7 @@ export class GameSimulation {
     return false;
   }
 
-  step(dt: number) {
+  step(dt: number, silent = false) {
     this.worldTime += dt;
     if (this.status === 'running') this.time += dt;
 
@@ -164,7 +164,34 @@ export class GameSimulation {
     }
     this.updateStatus();
     this.streamWorld();
+    if (silent) this.pending = [];
     this.flush();
+  }
+
+  /**
+   * Runs the world ahead without its players (after a stall): they, and the bramble chasing them,
+   * stay where they were, riding along with the platform they stand on. Makes no sound or effects.
+   */
+  fastForward(steps: number, dt: number) {
+    const external = [...this.external];
+    const chaseX = this.chase.x;
+    const riders = [...this.players.values()].flatMap((p) => {
+      const plat = p.groundId ? this.platformById.get(p.groundId) : undefined;
+      return plat && !this.external.has(p.id) ? [{ p, plat, x: plat.x, y: plat.y }] : [];
+    });
+    this.flush();
+    for (const id of this.players.keys()) this.external.add(id);
+    for (let i = 0; i < steps; i++) {
+      this.step(dt, true);
+      this.chase.x = chaseX;
+    }
+    this.external.clear();
+    for (const id of external) this.external.add(id);
+    for (const r of riders) {
+      if (!r.plat.enabled || r.plat.phase === 'falling') continue;
+      r.p.position.x += r.plat.x - r.x;
+      r.p.position.y += r.plat.y - r.y;
+    }
   }
 
   /** Whether this simulation may eliminate players by itself. */
